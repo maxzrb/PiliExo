@@ -1,5 +1,7 @@
 # PiliExo AI 工作状态
 
+- 2026-12-06 16:33 `v26.12.6.1` 已发布并设为 GitHub Latest，ModelScope 镜像同步完成。双 ABI、校验清单、正式包真机冷启动和两处远端完整回读均已通过，356 项测试通过。
+
 - 2026-12-06 15:17 MEP-AN00 上已修复 AAudio 时间戳持续不可用导致的有声无画。原片诊断包复现，原生回调重放的延迟从 135.984 秒降至 20 毫秒。arm64 修复包已覆盖安装并通过原片播放与暂停续播，ARMv7 核心通过静态检查。源码与候选包待提交和发布。
 
 - 2026-12-06 15:01 MEP-AN00 在正式版 v26.11.28.1 再现暂停续播后有声无画。已核对装机包含前次 AAudio 补丁。音频重启后约 136 秒内，播放器位置停在 46.079 秒，HEVC 随后恢复约 30 帧/秒。现场缺少 mpv 内部音视频时钟和分轨缓存数据，根因待确认。
@@ -2945,3 +2947,12 @@ be84b8113b0eb8504b204f481bab021ad45a75ef8d0c764f86486469a21982a7  PiliExo_androi
 - arm64 正式签名试机包 PiliExo_26.11.28.1_resume_fixed_arm64.apk 为 32,969,920 字节，SHA-256 b9171eefac6c9f734ed3151cd29a1ca62c13f253dc28a3a721276f0766221728。覆盖安装后的设备端哈希一致，系统记录新进程和前台 MainActivity；包内 Dart AOT 沿用正式版 0d6f5cf4f，无临时诊断。包签名、16 KiB APK 对齐、插件、AOT 和核心校验通过。
 - 用户确认原片画面正常。真机额外暂停 4.193 秒后，同一 AAudio 音频流重启，16 毫秒后采到首个 HEVC 送显记录，随后中位数 30 帧/秒，媒体位置从 180.914 秒增加到 183.016 秒。ARMv7 未装机，仅静态验证。
 - 证据见 tmp/aaudio-freeze-fix/ 下的 reproduced-device.log、native-regression.log 和 fixed-device-resume.log。Flutter 播放器测试初次因本机缺少锁定的 Dart 依赖无法编译，专项原生回归和真机验收已完成。工作分支仍为 codex/fix-vertical-fullscreen-white-edge，改动未提交、未发布，发布标签保持原值。
+
+## 2026-12-06 16:33 v26.12.6.1 正式发布
+
+- 正式发布空降助手默认地址切换和 AAudio 时间戳持续不可用导致的有声无画修复。Flutter 版本 `26.12.6+1`，Android versionCode 53。源码提交 `54891b2bd0cbfb73d32af1700b81759bad042062`，annotated tag object `e6127f4c6027aebef22db0269b3d939dbf02f4f6`，发布分支、默认分支和标签均已推送。
+- 发布提交上 Flutter 测试 356/356 通过，`lib test` 静态分析为 0 error、0 warning、69 条既有 info。Flutter 3.47.9、README 版本、mpv 核心和 29 个 Android 插件检查通过。新域名 `/api/status/uptime` 与 `/api/skipSegments` 均返回 200 和有效数据，GitHub Actions 在仓库级别保持禁用。
+- 本机 Release 构建成功，执行 107 个任务、946 个缓存任务，耗时 21 分 57 秒。双 ABI APK 均通过原正式证书 V2、16 KB 对齐、`versionCode` 53、AOT 内嵌源码提交、新服务地址标记、`GeneratedPluginRegistrant`、29 个插件、定制 mpv 和 Media3 FFmpeg 校验。
+- MEP-AN00 已覆盖安装 arm64 正式包并回读设备哈希。首次安装时间保持 `2026-09-02 15:19:05`，版本为 `26.12.6 / 53`。干净日志下的冷启动返回 `Status: ok`、`LaunchState: COLD`，总时 249 ms，MainActivity 前台聚焦，Flutter SurfaceView 有 62 个已呈现帧样本，UI 层级有 50 个节点，未发现 FATAL、插件缺失或原生库加载错误。ARMv7 仅做静态验证。
+- `PiliExo_android_v26.12.6.1_arm64-v8a.apk` 为 32,972,841 字节，SHA-256 `314d3b452b28f6659602920ff0966ad74ee7f6683dabda3638093e361f2a3914`。`PiliExo_android_v26.12.6.1_armeabi-v7a.apk` 为 33,033,649 字节，SHA-256 `a00f3b2fd961de9fb90a6da4e12445849eacfc1761d745f9b4aefa9e2f646d66`。`SHA256SUMS.txt` 为 216 字节，SHA-256 `5bc805181307832a12ce64e7907e6f4dfcd4968a10c95300532e861de8fb376b`。本机产物位于 `dist/release/v26.12.6.1/`，构建、设备与远端证据位于 `tmp/release-v26.12.6.1/`。
+- GitHub Release 已公开、非预发布并设为 Latest，服务器资产摘要和长度与本地一致。ModelScope `releases/v26.12.6.1/` 的三个文件均通过公开链接完整下载，长度和 SHA-256 与本机、GitHub 一致。[GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.6.1) · [ModelScope 镜像](https://modelscope.cn/datasets/AerithDream/PiliExo/files)
