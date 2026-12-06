@@ -69,6 +69,8 @@ class HdrMedia3Controller {
   int _width = 0;
   int _height = 0;
   double _speed = 1.0;
+  double _volume = 1.0;
+  bool _blockMuted = false;
   String _resizeMode = 'fit';
   bool _keepLastFrame = true;
 
@@ -193,8 +195,19 @@ class HdrMedia3Controller {
     await _invoke('setSpeed', {'speed': value});
   }
 
-  Future<void> setVolume(double volume) =>
-      _invoke('setVolume', {'volume': volume.clamp(0.0, 2.0)});
+  Future<void> setVolume(double volume) {
+    _volume = volume.clamp(0.0, 2.0);
+    return _applyVolume();
+  }
+
+  Future<void> setBlockMuted(bool muted) {
+    _blockMuted = muted;
+    return _applyVolume();
+  }
+
+  Future<void> _applyVolume() => _invoke('setVolume', {
+    'volume': _blockMuted ? 0.0 : _volume,
+  });
 
   Future<void> setResizeMode(String mode) {
     _resizeMode = switch (mode) {

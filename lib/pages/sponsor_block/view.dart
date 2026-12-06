@@ -3,6 +3,7 @@ import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/sponsor_block.dart';
+import 'package:PiliPlus/models/common/sponsor_block/action_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
@@ -30,7 +31,6 @@ class SponsorBlockPage extends StatefulWidget {
 }
 
 class _SponsorBlockPageState extends State<SponsorBlockPage> {
-  final _url = 'https://github.com/hanydd/BilibiliSponsorBlock';
   final _textController = TextEditingController();
   double _blockLimit = Pref.blockLimit;
   final _blockSettings = Pref.blockSettings;
@@ -117,7 +117,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
         },
         title: Text('最短片段时长', style: titleStyle),
         subtitle: Text(
-          '忽略短于此时长的片段',
+          '短于此时长的跳过片段仅显示',
           style: subTitleStyle,
         ),
         trailing: Text(
@@ -131,8 +131,8 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   Widget _aboutItem(TextStyle titleStyle, TextStyle subTitleStyle) => ListTile(
     dense: true,
     title: Text('关于空降助手', style: titleStyle),
-    subtitle: Text(_url, style: subTitleStyle),
-    onTap: () => PageUtils.launchURL(_url),
+    subtitle: Text(HttpString.sponsorBlockBaseUrl, style: subTitleStyle),
+    onTap: () => PageUtils.launchURL(HttpString.sponsorBlockBaseUrl),
   );
 
   Widget _userIdItem(
@@ -346,7 +346,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                 TextButton(
                   onPressed: () {
                     Get.back();
-                    _blockServer = _textController.text;
+                    _blockServer = _textController.text.trim();
                     setting.put(SettingBoxKey.blockServer, _blockServer);
                     AccountManager.blockServer = _blockServer;
                     _checkServerStatus();
@@ -515,6 +515,16 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           ),
           dividerL,
           SliverToBoxAdapter(child: _aboutItem(titleStyle, subTitleStyle)),
+          sliverDivider,
+          SliverToBoxAdapter(
+            child: ListTile(
+              dense: true,
+              title: const Text('空降助手社区与反馈', style: titleStyle),
+              onTap: () => PageUtils.launchURL(
+                '${HttpString.sponsorBlockBaseUrl}/community',
+              ),
+            ),
+          ),
           dividerL,
           SliverToBoxAdapter(
             child: SizedBox(
@@ -535,6 +545,20 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
       builder: (context) {
         Color color = _blockColor[index];
         final isDisable = item.second == SkipType.disable;
+        final actions = item.first.toActionType;
+        final displayOnly =
+            !actions.contains(ActionType.skip) &&
+            !actions.contains(ActionType.mute);
+        final muteOnly =
+            actions.length == 1 && actions.single == ActionType.mute;
+        String modeLabel(SkipType mode) => switch (mode) {
+          SkipType.disable || SkipType.showOnly => mode.label,
+          _ when displayOnly => SkipType.showOnly.label,
+          SkipType.alwaysSkip when muteOnly => '总是静音',
+          SkipType.skipOnce when muteOnly => '静音一次',
+          SkipType.skipManually when muteOnly => '手动静音',
+          _ => mode.label,
+        };
         return ListTile(
           dense: true,
           enabled: item.second != SkipType.disable,
@@ -567,7 +591,9 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
               Builder(
                 builder: (btnContext) {
                   return PopupMenuButton<SkipType>(
-                    initialValue: item.second,
+                    initialValue: displayOnly && !isDisable
+                        ? SkipType.showOnly
+                        : item.second,
                     onSelected: (e) {
                       final updateItem = isDisable || e == SkipType.disable;
                       item.second = e;
@@ -581,14 +607,17 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                         (btnContext as Element).markNeedsBuild();
                       }
                     },
-                    itemBuilder: (context) => SkipType.values
-                        .map(
-                          (item) => PopupMenuItem<SkipType>(
-                            value: item,
-                            child: Text(item.label),
-                          ),
-                        )
-                        .toList(),
+                    itemBuilder: (context) =>
+                        (displayOnly
+                                ? const [SkipType.showOnly, SkipType.disable]
+                                : SkipType.values)
+                            .map(
+                              (item) => PopupMenuItem<SkipType>(
+                                value: item,
+                                child: Text(modeLabel(item)),
+                              ),
+                            )
+                            .toList(),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text.rich(
@@ -608,7 +637,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                         ),
                         TextSpan(
                           children: [
-                            TextSpan(text: item.second.label),
+                            TextSpan(text: modeLabel(item.second)),
                             WidgetSpan(
                               alignment: .middle,
                               child: Icon(

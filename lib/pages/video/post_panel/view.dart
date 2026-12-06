@@ -42,14 +42,21 @@ class PostPanel extends CommonSlidePage {
     required PostSegmentModel item,
     required double value,
   }) {
-    if (isFirst) {
-      item.segment.first = value;
-    } else {
-      item.segment.second = value;
-    }
-    if (item.category == SegmentType.poi_highlight ||
-        item.actionType == ActionType.full) {
-      item.segment.second = value;
+    switch (item.actionType) {
+      case ActionType.full:
+        item.segment
+          ..first = 0
+          ..second = 0;
+      case ActionType.poi:
+        item.segment
+          ..first = value
+          ..second = value;
+      default:
+        if (isFirst) {
+          item.segment.first = value;
+        } else {
+          item.segment.second = value;
+        }
     }
   }
 
@@ -225,7 +232,7 @@ class PostPanel extends CommonSlidePage {
       },
     );
 
-    if (item.category != SegmentType.poi_highlight) {
+    if (item.actionType != ActionType.poi) {
       return Wrap(
         runSpacing: 8,
         spacing: 16,
@@ -410,38 +417,21 @@ class _PostPanelState extends State<PostPanel>
                       title: '分类',
                       value: () => item.category,
                       onSelected: (e) {
-                        bool flag = false;
-                        if (item.category == SegmentType.exclusive_access ||
-                            item.category == SegmentType.poi_highlight) {
-                          flag = true;
-                        }
+                        final previousAction = item.actionType;
                         item.category = e;
-                        List<ActionType> constraintList = e.toActionType;
+                        final constraintList = e.toActionType;
                         if (!constraintList.contains(item.actionType)) {
                           item.actionType = constraintList.first;
-                          flag = true;
                         }
-                        switch (e) {
-                          case SegmentType.poi_highlight:
-                            PostPanel.updateSegment(
-                              isFirst: false,
-                              item: item,
-                              value: item.segment.first,
-                            );
-                            break;
-                          case SegmentType.exclusive_access:
-                            PostPanel.updateSegment(
-                              isFirst: true,
-                              item: item,
-                              value: 0,
-                            );
-                            break;
-                          default:
-                        }
-                        if (flag) {
+                        if (previousAction != item.actionType) {
+                          PostPanel.updateSegment(
+                            isFirst: true,
+                            item: item,
+                            value: item.segment.first,
+                          );
                           (context as Element).markNeedsBuild();
                         }
-                        return flag;
+                        return previousAction != item.actionType;
                       },
                       itemBuilder: (context) => SegmentType.values
                           .map(

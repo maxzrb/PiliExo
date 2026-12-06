@@ -88,11 +88,12 @@ class LiveRoomController extends GetxController
         _LiveDMStreamMixin,
         _LiveSizeMixin,
         _LiveLikeMixin {
-  LiveRoomController(this.heroTag);
+  LiveRoomController(this.heroTag, {int? roomId})
+    : roomId = roomId ?? Get.arguments;
   final String heroTag;
 
   @override
-  int roomId = Get.arguments;
+  int roomId;
   @override
   final plPlayerController = PlPlayerController.getInstance(isLive: true);
 
@@ -146,6 +147,7 @@ class LiveRoomController extends GetxController
       qn: currentQn.value!.code,
       onlyAudio: plPlayerController.onlyPlayAudio.value,
     );
+    if (isClosed) return;
     if (res case Success(:final response)) {
       if (response.liveStatus != 1) {
         _showDialog('当前直播间未开播');
@@ -173,15 +175,14 @@ class LiveRoomController extends GetxController
       stream = playurl.stream;
       _initStreamIndex();
       await Future.wait([
+        if (!isLoaded.value && isMainLogin) _fetchBlockRules(),
         ?initLiveUrl(
           streamIndex: streamIndex,
           formatIndex: formatIndex,
           codecIndex: codecIndex,
           liveUrlIndex: liveUrlIndex,
         ),
-        if (!isLoaded.value && isMainLogin) _fetchBlockRules(),
       ]);
-      isLoaded.value = true;
     } else {
       _showDialog(res.toString());
     }
@@ -241,6 +242,8 @@ class LiveRoomController extends GetxController
     // 以服务端返回的码率为准
     currentQn.value = item.currentQn;
     videoUrl = VideoUtils.getLiveCdnUrl(item, index: liveUrlIndex);
+    // 播放器应在起播前挂载，弹幕屏蔽规则可在后台加载。
+    isLoaded.value = true;
     return playerInit()?.whenComplete(_startSizeSub);
   }
 

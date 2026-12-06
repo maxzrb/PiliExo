@@ -41,6 +41,7 @@ import 'package:PiliPlus/plugin/pl_player/utils/mpv_audio_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_frame_drop_policy.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/hdr_switch_trace.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/live_video_startup.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/media_bitrate.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_runtime_observer.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/playback_drop_accounting.dart';
@@ -105,6 +106,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 播放页视频输出已经可以挂载；mpv 控制器创建完成后单独通知页面。
   final RxBool videoOutputReady = false.obs;
+  final RxBool waitingForLiveVideoFrame = false.obs;
+  LiveVideoStartup? _liveVideoStartup;
+
+  bool get _waitForLiveVideoFrame =>
+      Platform.isAndroid && isLive && !onlyPlayAudio.value;
 
   /// 退出前移除视频及底板，防止原生容器在返回动画中缩成黑窗。
   final RxBool videoOutputHidden = false.obs;
@@ -1275,6 +1281,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool autoFullScreenFlag = false,
   }) async {
     videoOutputHidden.value = false;
+    _cancelLiveVideoStartup();
     _hideOutputFuture = null;
     _routeExitPending = false;
     try {
@@ -1381,6 +1388,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (_autoPlay) _startBandwidthRefresh();
       onInit?.call();
     } catch (err, stackTrace) {
+      _cancelLiveVideoStartup();
       if (HdrSwitchTrace.enabled) _recordHdrTrace('source.failed');
       if (dataSource is HdrNetworkSource && dataSource.useMpvHdr) {
         await _fallbackMpvHdrToMedia3(
@@ -1723,8 +1731,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final nativeSource = dataSource is HdrNetworkSource && dataSource.useMpvHdr
         ? dataSource
         : null;
+    final waitForLiveFrame = _waitForLiveVideoFrame;
+    // media-kit 每个纹理只发送一次首帧通知，直播换源需要重新等待。
     if (player != null &&
-        ((nativeSource != null) != (_mpvHdrController != null) ||
+        (waitForLiveFrame ||
+            (nativeSource != null) != (_mpvHdrController != null) ||
             (nativeSource != null &&
                 _mpvHdrController?.matchesSource(
                       nativeSource,
@@ -1786,6 +1797,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         ...liveBuffer
       else
         ...buffer,
+      // 文件局部静音，允许解码继续，切换文件时由 mpv 恢复原设置。
+      if (waitForLiveFrame) 'mute': 'yes',
     };
 
     String video = dataSource.videoSource;
@@ -1822,6 +1835,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             extras['demuxer-lavf-piliexo-refresh-mov-index'] == 'yes',
       });
     }
+    LiveVideoStartup? startup;
+    if (waitForLiveFrame) {
+      startup = _liveVideoStartup = LiveVideoStartup();
+      waitingForLiveVideoFrame.value = true;
+    }
     await player.open(
       Media(
         video,
@@ -1832,6 +1850,19 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ),
       play: false,
     );
+    if (startup != null && identical(_liveVideoStartup, startup)) {
+      final livePlayer = player;
+      unawaited(
+        startup.waitForFrame(
+          firstTextureFrame: videoController!.waitUntilFirstFrameRendered,
+          presentFrame: () => WidgetsBinding.instance.endOfFrame,
+          enableAudio: () {
+            livePlayer.setProperty('mute', 'no');
+            _cancelLiveVideoStartup();
+          },
+        ),
+      );
+    }
     if (HdrSwitchTrace.enabled) _recordHdrTrace('mpv.open.reply');
     if ((wasMedia3 || wasMpvHdr) && !_autoPlay && !onlyPlayAudio.value) {
       if (HdrSwitchTrace.enabled) _recordHdrTrace('texture.paused_redraw');
@@ -1972,12 +2003,22 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       return hdr.reload();
     }
     if (_videoPlayerController case final ctr? when (ctr.current.isNotEmpty)) {
+      if (_waitForLiveVideoFrame) {
+        if (processing) return null;
+        return setDataSource(dataSource, isLive: true, isVertical: isVertical);
+      }
       return ctr.open(
         ctr.current.last.copyWith(start: ctr.state.position),
         play: true,
       );
     }
     return null;
+  }
+
+  void _cancelLiveVideoStartup() {
+    _liveVideoStartup?.cancel();
+    _liveVideoStartup = null;
+    waitingForLiveVideoFrame.value = false;
   }
 
   // 开始播放
@@ -2538,7 +2579,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           if (event.startsWith('tcp: ffurl_read returned ') ||
               event.startsWith("Failed to open https://") ||
               event.startsWith("Can not open external file https://")) {
-            Future.delayed(const Duration(milliseconds: 3000), refreshPlayer);
+            final source = dataSource;
+            Future.delayed(const Duration(seconds: 3), () {
+              if (identical(player, _videoPlayerController) &&
+                  identical(source, dataSource)) {
+                return refreshPlayer();
+              }
+            });
           }
           return;
         }
@@ -3461,6 +3508,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
 
     _playerCount = 0;
+    _cancelLiveVideoStartup();
     _unbindBluetoothLatency();
     longPressSpeedLocked.value = false;
     longPressStatus.value = false;

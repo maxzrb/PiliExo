@@ -315,6 +315,7 @@ class AudioController extends GetxController
   @pragma('vm:notify-debugger-on-exception')
   void _querySponsorBlock() {
     if (isUgc && enableSponsorBlock) {
+      _blockPlaybackReady = false;
       try {
         final bvid = IdUtils.av2bv(oid.toInt());
         final cid = subId.first.toInt();
@@ -398,6 +399,8 @@ class AudioController extends GetxController
       Media(url, start: _start, extras: audioFilterExtras(volume)),
       play: false,
     );
+    _blockPlaybackReady = true;
+    await initSkip();
     await onPlay();
     _start = null;
   }
@@ -837,6 +840,10 @@ class AudioController extends GetxController
 
   @override
   bool get preInitPlayer => true;
+
+  bool _blockPlaybackReady = false;
+  @override
+  bool get blockPlaybackReady => _blockPlaybackReady;
 
   @override
   void onClose() {

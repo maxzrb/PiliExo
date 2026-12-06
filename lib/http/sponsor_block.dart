@@ -5,10 +5,12 @@ import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/sponsor_block_api.dart';
+import 'package:PiliPlus/models/common/sponsor_block/action_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/post_segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
+import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:dio/dio.dart';
@@ -19,6 +21,7 @@ abstract final class SponsorBlock {
   static String get blockServer => Pref.blockServer;
   static final options = Options(
     followRedirects: true,
+    extra: {'account': const NoAccount()},
     // https://github.com/hanydd/BilibiliSponsorBlock/wiki/API#1-%E5%85%AC%E7%94%A8%E5%8F%82%E6%95%B0
     headers: kDebugMode
         ? null
@@ -51,7 +54,8 @@ abstract final class SponsorBlock {
     return Error(statusMessage, code: res.statusCode);
   }
 
-  static String _api(String url) => '$blockServer/api/$url';
+  static String _api(String url) =>
+      '${blockServer.replaceFirst(RegExp(r'/+$'), '')}/api/$url';
 
   static Future<LoadingState<List<SegmentItemModel>>> getSkipSegments({
     required String bvid,
@@ -62,6 +66,9 @@ abstract final class SponsorBlock {
       queryParameters: {
         'videoID': bvid,
         'cid': cid,
+        'actionTypes': jsonEncode(
+          ActionType.values.map((e) => e.name).toList(),
+        ),
       },
       options: options,
     );

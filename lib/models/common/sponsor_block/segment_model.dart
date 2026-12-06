@@ -1,3 +1,4 @@
+import 'package:PiliPlus/models/common/sponsor_block/action_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
@@ -10,36 +11,55 @@ class SegmentModel implements Comparable<SegmentModel> {
     required this.segmentType,
     required this.segment,
     required this.skipType,
+    required this.action,
   });
   final String uuid;
   final SegmentType segmentType;
   final (int, int) segment;
   final SkipType skipType;
+  final ActionType action;
   bool hasSkipped = false;
+  bool muting = false;
+
+  bool get canSkip => action == ActionType.skip;
 
   factory SegmentModel.fromItemModel(
     SegmentItemModel model,
     BlockConfigMixin? config,
   ) {
     final segmentType = SegmentType.values.byName(model.category);
-    final segment = (model.segment[0], model.segment[1]);
-    SkipType skipType;
-    if (config != null) {
-      skipType = config.blockSettings[segmentType.index].second;
-      if (skipType != SkipType.showOnly) {
-        if (segment.isEq || segment.length < config.blockLimit) {
-          skipType = SkipType.showOnly;
-        }
-      }
-    } else {
-      skipType = Pref.pgcSkipType;
-    }
+    final start = model.segment[0];
+    final end = model.segment[1];
+    // 旧缓存与官方片头片尾可能没有 actionType。
+    final action = model.actionType == null
+        ? (start == 0 && end == 0
+              ? ActionType.full
+              : segmentType.toActionType.first)
+        : ActionType.values.byName(model.actionType!);
+    final segment = switch (action) {
+      ActionType.full => (0, 0),
+      ActionType.poi => (start, start),
+      _ => (start, end),
+    };
+    final mode =
+        config?.blockSettings[segmentType.index].second ?? Pref.pgcSkipType;
+    final skipType = switch (action) {
+      ActionType.full || ActionType.poi => SkipType.showOnly,
+      ActionType.skip || ActionType.mute =>
+        segment.isEq ||
+                (action == ActionType.skip &&
+                    config != null &&
+                    segment.length < config.blockLimit)
+            ? SkipType.showOnly
+            : mode,
+    };
 
     return SegmentModel(
       uuid: model.uuid,
       segmentType: segmentType,
       segment: segment,
       skipType: skipType,
+      action: action,
     );
   }
 

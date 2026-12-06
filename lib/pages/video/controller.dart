@@ -781,6 +781,21 @@ class VideoDetailController extends GetxController
   Future<void> seekTo(Duration duration) => plPlayerController.seekTo(duration);
 
   @override
+  bool get offersManualBlockActions => true;
+  @override
+  bool get blockPlaybackReady =>
+      videoState.value && !plPlayerController.processing;
+
+  @override
+  VoidCallback? muteBlockOutput() {
+    if (plPlayerController.hdrMedia3Controller case final output?) {
+      unawaited(output.setBlockMuted(true));
+      return () => unawaited(output.setBlockMuted(false));
+    }
+    return super.muteBlockOutput();
+  }
+
+  @override
   Widget buildItem(Object item, Animation<double> animation) {
     final theme = ThemeUtils.theme;
     return Align(
@@ -808,7 +823,7 @@ class VideoDetailController extends GetxController
               padding: const .symmetric(horizontal: 8, vertical: 4),
               fontSize: 14,
               text: item is SegmentModel
-                  ? '跳过: ${item.segmentType.shortTitle}'
+                  ? '${item.action.title}: ${item.segmentType.shortTitle}'
                   : '上次看到第${(item as int) + 1}P，点击跳转',
               onTap: (_) {
                 if (item is int) {
@@ -822,7 +837,7 @@ class VideoDetailController extends GetxController
                   }
                   onRemoveItem(listData.indexOf(item), item);
                 } else if (item is SegmentModel) {
-                  onSkip(item);
+                  onBlockPrompt(item);
                   onRemoveItem(listData.indexOf(item), item);
                 }
               },
@@ -2047,7 +2062,7 @@ class VideoDetailController extends GetxController
     try {
       if (plPlayerController.enableBlock) {
         if (listData.lastOrNull case final SegmentModel item) {
-          onSkip(item);
+          onBlockPrompt(item);
           onRemoveItem(listData.indexOf(item), item);
           return true;
         }
