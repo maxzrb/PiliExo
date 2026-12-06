@@ -12,6 +12,7 @@ import 'package:PiliPlus/utils/accounts/cookie_jar_adapter.dart';
 import 'package:PiliPlus/utils/default_settings.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/set_int_adapter.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:hive_ce/hive.dart';
@@ -68,6 +69,10 @@ abstract final class GStorage {
 
     ensureDefaultSettings();
     await migrateReplyFilterPreferences(setting);
+    // 旧版「重置」会保存旧默认地址。清除该值后使用新默认地址。
+    if (setting.get(SettingBoxKey.blockServer) == 'https://www.bsbsb.top') {
+      await setting.delete(SettingBoxKey.blockServer);
+    }
 
     if (Pref.saveReply) {
       reply = await Hive.openBox<Uint8List>(

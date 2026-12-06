@@ -1,5 +1,9 @@
 # PiliExo AI 工作状态
 
+- 2026-12-06 15:17 MEP-AN00 上已修复 AAudio 时间戳持续不可用导致的有声无画。原片诊断包复现，原生回调重放的延迟从 135.984 秒降至 20 毫秒。arm64 修复包已覆盖安装并通过原片播放与暂停续播，ARMv7 核心通过静态检查。源码与候选包待提交和发布。
+
+- 2026-12-06 15:01 MEP-AN00 在正式版 v26.11.28.1 再现暂停续播后有声无画。已核对装机包含前次 AAudio 补丁。音频重启后约 136 秒内，播放器位置停在 46.079 秒，HEVC 随后恢复约 30 帧/秒。现场缺少 mpv 内部音视频时钟和分轨缓存数据，根因待确认。
+
 - 2026-11-28 13:49 `v26.11.28.1` 已发布并设为 GitHub Latest，ModelScope 镜像同步完成。双 ABI 和校验清单在两处均已核验，355 项测试通过。按用户要求本次未操作手机。
 
 - 2026-11-28 13:36 预测性返回增加系统浮层中断后的恢复。应用失焦或重新收到触摸时取消残留预览，恢复当前页交互。两个回归均有修复前失败对照，355 项 Flutter 测试通过。本轮按用户要求未操作手机。
@@ -2924,3 +2928,20 @@ be84b8113b0eb8504b204f481bab021ad45a75ef8d0c764f86486469a21982a7  PiliExo_androi
 - 两包均通过 V2 证书、16 KB APK 对齐、`versionCode` 52、AOT 提交、`GeneratedPluginRegistrant`、29 个 Android 插件、定制 mpv 及 Media3 FFmpeg 检查。arm64 正式包的 mpv 与前次 MEP-AN00 AAudio 试机包的 mpv 逐字节相同。按用户此前要求，本次未对手机覆盖安装或冷启动验收。预测性返回验证来自本地模拟，MagicOS 10 实际行为待确认。
 - `PiliExo_android_v26.11.28.1_arm64-v8a.apk` 为 32,972,357 字节，SHA-256 `2a1487ddaac9baa0ef09f5d229aca7b37de8bb75a44d4a32d985c18ddc16f4ee`。`PiliExo_android_v26.11.28.1_armeabi-v7a.apk` 为 33,033,616 字节，SHA-256 `fda70f9a6ad566061884015e5435287526ec14da5c500f559393267c244456b2`。`SHA256SUMS.txt` 为 218 字节，SHA-256 `fe4e672911f9c6f7c268df9c3e6c3c8102d60de52c1aad7a98857e263759e50a`。本机产物见 `dist/release/v26.11.28.1/`，证据见 `tmp/release-v26.11.28.1/`。
 - GitHub Release 已设为 Latest，服务器回报的三个资产长度与 SHA-256 均一致。ModelScope `releases/v26.11.28.1/` 的三个资产通过公开链接完整下载，长度与 SHA-256 一致。[GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.11.28.1) · [ModelScope 镜像](https://modelscope.cn/datasets/AerithDream/PiliExo/files)
+
+## 2026-12-06 15:01 正式版续播有声无画现场排查
+
+- MEP-AN00 前台复现。ADB 回读 arm64 APK 的 SHA-256 与 v26.11.28.1 发布清单一致，包内 libmpv 哈希与发布源码的 arm64 库一致，包含 11 月 28 日 AAudio 恢复时钟补丁。基线 8d1d56be1，拉取同名远端分支后仍一致。
+- 14:57:35 AAudio 扬声器输出重启。同一音频流在 14:59:45 至 14:59:49 的服务端读取计数增加 206688 个 PCM 帧，媒体会话两次报 PLAYING、46.079 秒，更新时间也相同。应用会在播放位置跨整秒时更新媒体会话。
+- 14:59:51 原 c2.qti.hevc.decoder 恢复送显，日志回报前一帧间隔约 173 秒，包含暂停期。距音频恢复约 136 秒。随后解码器送显约 30 帧/秒，媒体会话于 15:01:05 已报 120.020 秒。用 ADB 只读采样，未改设备设置或重启应用。
+- 本次确认故障落在视频送帧之前或送帧环节。现有日志无法区分 AAudio 给 mpv 的客户端时间戳、视频分轨断供或解码器阻塞。后续复现需同步采集客户端音频延迟、下一视频帧的调度等待、视频分轨缓存及 MediaCodec 输入输出，可在同一片源对照 AudioTrack。
+- 原始证据在 Git 忽略目录 tmp/frozen-video-20261206-145820/，主要看 session-1.txt、session-2.txt、aaudio-1.txt、aaudio-2.txt、recovery-log.txt。仅补记现场，未改播放器代码。
+
+## 2026-12-06 15:17 修复 AAudio 时间戳持续不可用导致的画面冻结
+
+- 在 MEP-AN00 上以含原时钟补丁的诊断包播放原片，视频停在 30.030 秒，下一帧 30.063375 秒已解码。AAudio 回调连续返回 -895（AAUDIO_ERROR_INVALID_STATE），写入计数持续增加，旧回调把已播放帧累加为输出延迟，现场估计超过 32 秒，视频一直等到音频时钟跟上。与上次成功返回但帧位置回退的场景不同。
+- 更新 patches/mpv/mpv-android-aaudio-resume-clock.patch。时间戳失败时复用最近一次有效的队列延迟，首次起播尚无有效时间戳时，以 AAudio 读写帧差估计并限制在设备缓冲容量内。继续保留已有的错误回退处理，补丁哈希同步写入 patches/mpv/sources.json。
+- 原生 C 回调重放覆盖无时间戳约 136 秒、已有有效延迟后持续失效、读取计数异常、此前帧位置回退及时间戳恢复。旧版 135.984 秒并触发回归失败，修复版 0.020 秒并通过。两 ABI 库已重建，补丁应用、清单哈希、机器架构、SONAME、16 KiB ELF 段对齐与 Android 29 项插件注册检查通过。
+- arm64 正式签名试机包 PiliExo_26.11.28.1_resume_fixed_arm64.apk 为 32,969,920 字节，SHA-256 b9171eefac6c9f734ed3151cd29a1ca62c13f253dc28a3a721276f0766221728。覆盖安装后的设备端哈希一致，系统记录新进程和前台 MainActivity；包内 Dart AOT 沿用正式版 0d6f5cf4f，无临时诊断。包签名、16 KiB APK 对齐、插件、AOT 和核心校验通过。
+- 用户确认原片画面正常。真机额外暂停 4.193 秒后，同一 AAudio 音频流重启，16 毫秒后采到首个 HEVC 送显记录，随后中位数 30 帧/秒，媒体位置从 180.914 秒增加到 183.016 秒。ARMv7 未装机，仅静态验证。
+- 证据见 tmp/aaudio-freeze-fix/ 下的 reproduced-device.log、native-regression.log 和 fixed-device-resume.log。Flutter 播放器测试初次因本机缺少锁定的 Dart 依赖无法编译，专项原生回归和真机验收已完成。工作分支仍为 codex/fix-vertical-fullscreen-white-edge，改动未提交、未发布，发布标签保持原值。
