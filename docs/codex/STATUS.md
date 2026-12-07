@@ -1,6 +1,6 @@
 # PiliExo AI 工作状态
 
-- 2026-12-07 19:58 用户确认第一版直播音轨挂载候选已在 MEP-AN00 真机通过，并要求发布。按发布当天日期确定目标为 `v26.12.7.1`，应用版本 `26.12.7+1`、Android versionCode 55；保留首帧后重新启用音轨的已验证顺序，`v26.12.6.2` 标签保持不动。正式双 ABI 构建和远端发布进行中。
+- 2026-12-07 20:39 `v26.12.7.1` 已公开并设为 GitHub Latest，ModelScope 镜像和两处完整回读均通过。发布源码为 `f5677bfa5`，annotated tag object 为 `3cfb58635`；`v26.12.6.2` 标签保持不动，Actions 仍关闭。正式双 ABI 包为 `26.12.7 / 55`，363 项 Flutter 测试通过。
 
 - 2026-12-06 23:38 开始发布 `v26.12.6.2`。该版本汇总 PRTS 空降助手动作兼容、关于/社区入口和 Android 直播首帧后放声修复，应用版本 `26.12.6+2`、Android versionCode 54，发布构建与真机验收待完成。
 - 2026-12-06 23:11 Android 视频直播改为首帧合成后再放声，362 项 Flutter 测试通过，MEP-AN00 已覆盖安装并核对哈希。试机包安装后的观察窗口内设备息屏，未采到同一直播间的新首帧与出声记录。
@@ -2990,3 +2990,13 @@ be84b8113b0eb8504b204f481bab021ad45a75ef8d0c764f86486469a21982a7  PiliExo_androi
 - 用户明确确认第一版直播音轨挂载候选已真机通过，并授权发布。按 2026-12-07 的发布日期，新标签确定为 `v26.12.7.1`；旧标签 `v26.12.6.2` 不移动，新版本使用应用 `26.12.7+1`、Android versionCode 55。
 - 本轮保留首帧前 `aid=no`、首帧合成后 `aid=auto` 的顺序。用户接受的已知边界是音轨重新挂载时可能出现一次短暂缓冲；第二、三轮候选的暂停视频、输出级静音和稳定等待方案已全部撤回。
 - 版本号、Android versionCode、版本迭代记录和独立 Release Note 已更新。下一步执行发布提交、完整测试、本机双 ABI Release 构建、标签与 GitHub/ModelScope 发布。
+
+## 2026-12-07 20:39 v26.12.7.1 正式发布
+
+- 用户确认第一版直播音轨挂载候选已在 MEP-AN00 真机通过，正式包沿用该候选行为验收，未再次覆盖安装。验证边界仍为 ARMv7 仅做静态检查；音轨重新挂载时可能出现一次短暂缓冲。
+- 发布源码提交 `f5677bfa5d5b2b6eed466d0e710cffd304795c62`，annotated tag object `3cfb58635f925ea2b9a997c6ccf4cd227385d341`。发布分支、`main` 和标签已推送；`v26.12.6.2^{}` 仍为 `583689f377c5e6f8d4aa14befeafc3217b20d08d`，旧标签未移动。
+- 发布提交上 Flutter 测试 363/363 通过，`dart analyze lib test` 为 0 error、0 warning、69 条既有 info。README 自动版本、Flutter 3.47.9、定制 mpv 和 29/29 Android 插件门禁通过，Actions 保持 `enabled=false`。
+- 首次正式打包时 `android/local.properties` 仍保留上版 `flutter.versionName=26.12.6`，虽然 versionCode 已是 55，但发布门禁发现 versionName 错误并阻止继续。构建入口显式传入 `-Pflutter.versionName=26.12.7` 后重新打包，最终双 ABI 均为 `26.12.7 / 55`。未用错误包创建发布。
+- 两个 APK 均通过原正式证书 V2、16 KB 对齐、单 ABI 原生库、AOT 内嵌源码提交、PRTS 新地址、`GeneratedPluginRegistrant`、29 个插件及 mpv/Media3 FFmpeg 校验。arm64 为 32,975,553 字节，SHA-256 `1cfd43a058bd4c031173cf5f3ecde10b110e49fd6d649e9c734eb583041dd30c`；ARMv7 为 33,032,095 字节，SHA-256 `01d638c81329975b4f41eb91284d3f986e9bc9345dbb8da20bc132bb2e248d2c`。
+- `SHA256SUMS.txt` 为 216 字节，SHA-256 `09c08c75e3a08dc6ec8bddb9d8845c044c8f5dfa0c65b08035b4a81edbdb4727`。GitHub Release 已公开、非预发布并设为 Latest；GitHub 三个资产已逐包下载回读，ModelScope `releases/v26.12.7.1/` 三个文件也已完整下载，长度和 SHA-256 与本机一致。
+- 本机产物位于 `dist/release/v26.12.7.1/`，构建与远端证据位于 `tmp/release-v26.12.7.1/`。[GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.7.1) · [ModelScope 镜像](https://modelscope.cn/datasets/AerithDream/PiliExo/files)
