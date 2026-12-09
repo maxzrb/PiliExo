@@ -14,6 +14,7 @@ import 'package:PiliPlus/plugin/pl_player/models/hwdec_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/bluetooth_latency_service.dart';
 import 'package:PiliPlus/router/app_page_route.dart';
 import 'package:PiliPlus/utils/filtering_text.dart';
+import 'package:PiliPlus/utils/live_stream_protocol.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -248,7 +249,32 @@ List<SettingsModel> get qualitySettings => [
     getSubtitle: () => LiveQuality.fromCode(Pref.liveQualityCellular).desc,
     onTap: _showLiveCellularQaDialog,
   ),
+  NormalModel(
+    title: '直播优先协议',
+    leading: const Icon(Icons.swap_horiz_rounded),
+    getSubtitle: () =>
+        '当前：${LiveStreamProtocol.labelOf(Pref.liveStreamProtocol)}；'
+        '编码跟随首选解码格式，画质优先',
+    onTap: _showLiveStreamProtocolDialog,
+  ),
 ];
+
+Future<void> _showLiveStreamProtocolDialog(
+  BuildContext context,
+  VoidCallback setState,
+) async {
+  final res = await showDialog<String>(
+    context: context,
+    builder: (context) => SelectDialog<String>(
+      title: '直播优先协议',
+      value: Pref.liveStreamProtocol,
+      values: LiveStreamProtocol.options,
+    ),
+  );
+  if (res == null) return;
+  await GStorage.setting.put(SettingBoxKey.liveStreamProtocol, res);
+  setState();
+}
 
 Future<void> _showCDNDialog(BuildContext context, VoidCallback setState) async {
   final res = await showDialog<VideoCdnSelection>(

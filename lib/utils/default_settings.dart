@@ -1,5 +1,6 @@
 import 'package:PiliPlus/plugin/pl_player/models/audio_output_type.dart';
 import 'package:PiliPlus/router/predictive_back_transition.dart';
+import 'package:PiliPlus/utils/live_stream_protocol.dart';
 
 /// 用户确认的默认设置。仅在设置键不存在时写入，不覆盖已有用户选择。
 Map<String, Object?> createDefaultSettingValues() => {
@@ -60,9 +61,9 @@ Map<String, Object?> createDefaultSettingValues() => {
   'horizontalScreen': true,
   'isPureBlackTheme': false,
   'keepLastFrame': true,
-  'liveQuality': 30000,
+  'liveQuality': 10000,
   'liveQualityCellular': 10000,
-  'liveStream': <String>['http_stream', 'flv', 'hevc'],
+  'liveStreamProtocol': LiveStreamProtocol.auto,
   'mainTabBarView': true,
   'mergeDanmaku': true,
   'minLikeRatioForRecommend': 1,

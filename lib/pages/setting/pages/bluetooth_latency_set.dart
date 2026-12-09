@@ -62,15 +62,11 @@ class _BluetoothLatencySettingPageState
     final res = await showDialog<int>(
       context: context,
       builder: (context) => BluetoothLatencyTestDialog(
-        initialTrimMs: Pref.bluetoothLatencyTrimMs,
+        initialTrimMs: _service.trimMs,
       ),
     );
     if (res == null) return;
-    await GStorage.setting.put(
-      SettingBoxKey.bluetoothLatencyTrimMs,
-      res,
-    );
-    await _service.refreshAndApply();
+    await _service.setTrimMs(res);
     refresh();
   }
 
@@ -144,8 +140,9 @@ class _BluetoothLatencySettingPageState
           NormalItem(
             title: '额外补偿',
             getSubtitle: () {
-              final trim = Pref.bluetoothLatencyTrimMs;
-              return '${BluetoothLatencyPolicy.formatSignedMs(trim)}；打开柔和提示音与闪动校准';
+              final trim = _service.trimMs;
+              return '${_service.audioOutput.label} · '
+                  '${BluetoothLatencyPolicy.formatSignedMs(trim)}';
             },
             leading: const Icon(Icons.tune_rounded),
             getTrailing: (_) => const Icon(Icons.chevron_right_rounded),

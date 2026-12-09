@@ -16,12 +16,14 @@ void main() {
     final cover = find.byWidgetPredicate(
       (widget) => widget is ColoredBox && widget.color == black,
     );
+    var revealCount = 0;
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
         child: FirstFrameCover(
           firstFrame: firstFrame.future,
           color: black,
+          onReveal: () => revealCount++,
           child: const SizedBox(width: 320, height: 180, key: video),
         ),
       ),
@@ -35,6 +37,52 @@ void main() {
 
     expect(cover, findsNothing);
     expect(tester.element(find.byKey(video)), same(videoElement));
+    expect(revealCount, 1);
+  });
+
+  testWidgets('视频底色透明时首帧遮挡仍为黑色', (tester) async {
+    final firstFrame = Completer<void>();
+    const black = Color(0xFF000000);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: FirstFrameCover(
+          firstFrame: firstFrame.future,
+          color: const Color(0x00000000),
+          child: const SizedBox(width: 320, height: 180),
+        ),
+      ),
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is ColoredBox && widget.color == black,
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('首帧到达后保留遮挡，延迟结束再撤罩', (tester) async {
+    final firstFrame = Completer<void>();
+    const black = Color(0xFF000000);
+    final cover = find.byWidgetPredicate(
+      (widget) => widget is ColoredBox && widget.color == black,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: FirstFrameCover(
+          firstFrame: firstFrame.future,
+          color: black,
+          revealDelay: const Duration(milliseconds: 50),
+          child: const SizedBox(width: 320, height: 180),
+        ),
+      ),
+    );
+    firstFrame.complete();
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(cover, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(cover, findsNothing);
   });
 
   testWidgets('固定滚动输入：评论区返回顶部时视频尺寸和元素保持稳定', (tester) async {

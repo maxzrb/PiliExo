@@ -13,12 +13,14 @@ class _LiveRoom extends LiveRoomController {
 
   final opening = Completer<void>();
   bool? viewReadyAtOpen;
+  int playerInitCount = 0;
 
   @override
   Future<void> playerInit({
     bool autoplay = true,
     bool autoFullScreenFlag = false,
   }) {
+    playerInitCount++;
     viewReadyAtOpen = isLoaded.value;
     return opening.future;
   }
@@ -26,17 +28,20 @@ class _LiveRoom extends LiveRoomController {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory directory;
 
-  test('直播媒体打开前就允许视图挂载', () async {
-    final directory = await Directory('tmp').createTemp('live-startup-');
+  setUpAll(() async {
+    directory = await Directory('tmp').createTemp('live-startup-');
     Hive.init(directory.path);
     GStorage.setting = await Hive.openBox('setting');
     GStorage.video = await Hive.openBox('video');
-    addTearDown(() async {
-      await Hive.close();
-      await directory.delete(recursive: true);
-    });
+  });
+  tearDownAll(() async {
+    await Hive.close();
+    await directory.delete(recursive: true);
+  });
 
+  test('直播媒体打开前就允许视图挂载', () async {
     final room = _LiveRoom()
       ..isPortrait.value = true
       ..stream = [
@@ -69,5 +74,38 @@ void main() {
 
     room.opening.complete();
     await startup;
+  });
+
+  test('直播多 CDN 起播后不再自动重建播放器', () async {
+    final room = _LiveRoom()
+      ..isPortrait.value = true
+      ..stream = [
+        live.Stream.fromJson({
+          'protocol_name': 'http_stream',
+          'format': [
+            {
+              'format_name': 'flv',
+              'codec': [
+                {
+                  'codec_name': 'avc',
+                  'current_qn': 80,
+                  'accept_qn': [80],
+                  'base_url': '/room.flv',
+                  'url_info': [
+                    {'host': 'https://one.example.org', 'extra': ''},
+                    {'host': 'https://two.example.org', 'extra': ''},
+                  ],
+                },
+              ],
+            },
+          ],
+        }, null),
+      ];
+    final startup = room.initLiveUrl(autoCdn: true);
+    room.opening.complete();
+    await startup;
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
+
+    expect(room.playerInitCount, 1);
   });
 }

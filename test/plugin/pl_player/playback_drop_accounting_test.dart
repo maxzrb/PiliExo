@@ -6,7 +6,7 @@ PlaybackDropAccounting stable() => PlaybackDropAccounting()
   ..sample(0, nowMs: 4000, finishInterval: true);
 
 void main() {
-  test('首帧前后起播共用五帧，第六帧开始计数', () {
+  test('首帧前的起播丢帧只排除五帧，首帧后 500ms 内整段排除', () {
     final c = PlaybackDropAccounting()
       ..sample(2, nowMs: 100)
       ..firstFrame(500)
@@ -16,6 +16,41 @@ void main() {
     expect(c.droppedFrames, 2);
     expect(c.recentDroppedFrames, 2);
     expect(c.excludedDroppedFrames, 5);
+  });
+
+  test('首帧前的起播额度结束后，首帧后的 500ms 仍能整段排除', () {
+    final c = PlaybackDropAccounting()
+      ..sample(8, nowMs: 100, finishInterval: true);
+    expect(c.droppedFrames, 3);
+    expect(c.excludedDroppedFrames, 5);
+    c
+      ..firstFrame(500)
+      ..sample(20, nowMs: 900, finishInterval: true);
+    expect(c.droppedFrames, 3);
+    expect(c.recentDroppedFrames, 0);
+    expect(c.excludedDroppedFrames, 17);
+  });
+
+  test('首帧后 500ms 边界内全排除，越界后的下一次采样开始计数', () {
+    final c = PlaybackDropAccounting()
+      ..firstFrame(500)
+      ..sample(12, nowMs: 1000, finishInterval: true);
+    expect(c.droppedFrames, 0);
+    expect(c.recentDroppedFrames, 0);
+    expect(c.excludedDroppedFrames, 12);
+    c.sample(15, nowMs: 1001, finishInterval: true);
+    expect(c.droppedFrames, 3);
+    expect(c.recentDroppedFrames, 3);
+  });
+
+  test('重复首帧快照不会重新开启起播屏蔽', () {
+    final c = PlaybackDropAccounting()
+      ..firstFrame(0)
+      ..sample(0, nowMs: 500, finishInterval: true)
+      ..firstFrame(400)
+      ..sample(1, nowMs: 600, finishInterval: true);
+    expect(c.droppedFrames, 1);
+    expect(c.recentDroppedFrames, 1);
   });
 
   test('普通切速各允许五帧，倍速期间持续计数', () {

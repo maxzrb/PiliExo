@@ -9,14 +9,15 @@ import 'package:PiliPlus/pages/setting/models/play_settings.dart'
     show showVideoPlayerVolumeDialog;
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/models/audio_output_type.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/bluetooth_latency_service.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/bluetooth_latency_overlay.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/common_btn.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
     show shutdownTimerService;
 import 'package:PiliPlus/utils/android/android_helper.dart';
 import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:collection/collection.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -249,54 +250,75 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
                 iconSize: 18,
                 padding: .zero,
                 iconColor: Colors.white,
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    height: 35,
-                    onTap: _showLiveStreamDialog,
-                    child: const Row(
-                      spacing: 8,
-                      children: [
-                        Icon(Icons.alt_route, size: 17),
-                        Text('切换路线', style: TextStyle(fontSize: 14)),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    height: 35,
-                    child: const Row(
-                      spacing: 8,
-                      children: [
-                        Icon(Icons.info_outline, size: 17),
-                        Text('播放信息', style: TextStyle(fontSize: 14)),
-                      ],
-                    ),
-                    onTap: () => HeaderControlState.showPlayerInfo(
-                      context,
-                      player: player,
-                    ),
-                  ),
-                  if (PlatformUtils.isMobile)
+                itemBuilder: (context) {
+                  final bluetoothOutput = plPlayerController.isMedia3Hdr
+                      ? AudioOutput.audiotrack
+                      : AudioOutput.fromValue(Pref.audioOutput);
+                  return [
                     PopupMenuItem(
                       height: 35,
-                      child: Row(
+                      onTap: _showLiveStreamDialog,
+                      child: const Row(
                         spacing: 8,
                         children: [
-                          const Icon(Icons.volume_up, size: 17),
-                          Text(
-                            plPlayerController.usesAppVolume
-                                ? '应用内音量: ${(plPlayerController.volume.value * 100).round()}%'
-                                : '播放器音量: ${Pref.playerVolume.round()}%',
-                            style: const TextStyle(fontSize: 14),
-                          ),
+                          Icon(Icons.alt_route, size: 17),
+                          Text('切换路线', style: TextStyle(fontSize: 14)),
                         ],
                       ),
-                      onTap: () => showVideoPlayerVolumeDialog(
+                    ),
+                    PopupMenuItem(
+                      height: 35,
+                      child: const Row(
+                        spacing: 8,
+                        children: [
+                          Icon(Icons.info_outline, size: 17),
+                          Text('播放信息', style: TextStyle(fontSize: 14)),
+                        ],
+                      ),
+                      onTap: () => HeaderControlState.showPlayerInfo(
                         context,
-                        plPlayerController,
-                        () {},
+                        player: player,
                       ),
                     ),
-                ],
+                    if (Platform.isAndroid &&
+                        BluetoothLatencyService.instance.isCompensationActive)
+                      PopupMenuItem(
+                        height: 35,
+                        child: const Row(
+                          spacing: 8,
+                          children: [
+                            Icon(Icons.tune, size: 17),
+                            Text('蓝牙延迟补偿', style: TextStyle(fontSize: 14)),
+                          ],
+                        ),
+                        onTap: () => showBluetoothLatencyOverlay(
+                          this.context,
+                          output: bluetoothOutput,
+                        ),
+                      ),
+                    if (PlatformUtils.isMobile)
+                      PopupMenuItem(
+                        height: 35,
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            const Icon(Icons.volume_up, size: 17),
+                            Text(
+                              plPlayerController.usesAppVolume
+                                  ? '应用内音量: ${(plPlayerController.volume.value * 100).round()}%'
+                                  : '播放器音量: ${Pref.playerVolume.round()}%',
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                          ],
+                        ),
+                        onTap: () => showVideoPlayerVolumeDialog(
+                          context,
+                          plPlayerController,
+                          () {},
+                        ),
+                      ),
+                  ];
+                },
               ),
             ),
         ],
@@ -422,20 +444,18 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
                                         ? null
                                         : () {
                                             Get.back();
-                                            controller.initLiveUrl(
-                                              streamIndex: si,
-                                              formatIndex: fi,
-                                              codecIndex: ci,
-                                              liveUrlIndex: ui,
-                                            );
-                                            GStorage.setting.put(
-                                              SettingBoxKey.liveStream,
-                                              [
+                                            controller
+                                              ..setLiveStreamSessionOverride(
                                                 stream.protocolName!,
                                                 format.formatName!,
                                                 codec.codecName!,
-                                              ],
-                                            );
+                                              )
+                                              ..initLiveUrl(
+                                                streamIndex: si,
+                                                formatIndex: fi,
+                                                codecIndex: ci,
+                                                liveUrlIndex: ui,
+                                              );
                                           },
                                   );
                                 }).toList(),

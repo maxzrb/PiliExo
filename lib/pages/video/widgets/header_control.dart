@@ -36,7 +36,11 @@ import 'package:PiliPlus/pages/video/introduction/ugc/widgets/menu_row.dart';
 import 'package:PiliPlus/pages/video/widgets/header_mixin.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
+import 'package:PiliPlus/plugin/pl_player/models/audio_output_type.dart';
+import 'package:PiliPlus/plugin/pl_player/models/bluetooth_latency.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/bluetooth_latency_service.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/bluetooth_latency_overlay.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/playback_insight.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/translation_subtitle_picker.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
@@ -371,6 +375,9 @@ class HeaderControlState extends State<HeaderControl>
     showBottomSheet(
       (context, setState) {
         final theme = Theme.of(context);
+        final bluetoothOutput = plPlayerController.isMedia3Hdr
+            ? AudioOutput.audiotrack
+            : AudioOutput.fromValue(Pref.audioOutput);
 
         return Padding(
           padding: const EdgeInsets.all(12),
@@ -481,6 +488,25 @@ class HeaderControlState extends State<HeaderControl>
                   leading: const Icon(Icons.info_outline, size: 20),
                   title: const Text('播放器洞察', style: titleStyle),
                 ),
+                if (Platform.isAndroid &&
+                    BluetoothLatencyService.instance.isCompensationActive)
+                  ListTile(
+                    dense: true,
+                    onTap: () {
+                      Get.back();
+                      showBluetoothLatencyOverlay(
+                        this.context,
+                        output: bluetoothOutput,
+                      );
+                    },
+                    leading: const Icon(Icons.tune, size: 20),
+                    title: const Text('蓝牙延迟补偿', style: titleStyle),
+                    subtitle: Text(
+                      '${bluetoothOutput.label} · '
+                      '${BluetoothLatencyPolicy.formatSignedMs(BluetoothLatencyService.instance.trimMsFor(bluetoothOutput))}',
+                      style: subTitleStyle,
+                    ),
+                  ),
                 Obx(() {
                   if (!videoDetailCtr.canSwitchHdrPlayer) {
                     return const SizedBox.shrink();

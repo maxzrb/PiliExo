@@ -160,11 +160,15 @@ abstract final class BluetoothLatencyPolicy {
     required BluetoothAudioInfo? info,
     required BluetoothAudioCodec codec,
     required int trimMs,
+    int audioOutputOffsetMs = 0,
   }) {
     if (!enabled || info == null || !info.canCompensate) return 0;
     final range = effectiveRange(info, codec);
     if (range == null) return 0;
-    final bluetoothMs = (range.min + range.max) / 2.0 + hostOverheadMs(info);
+    final bluetoothMs =
+        (range.min + range.max) / 2.0 +
+        hostOverheadMs(info) +
+        audioOutputOffsetMs;
     final displayMs = displayLatencyMs(info.refreshRate);
     final trim = trimMs.clamp(minTrimMs, maxTrimMs);
     final delay = (displayMs - bluetoothMs - trim).round();

@@ -29,11 +29,13 @@ void main() {
     BluetoothAudioCodec codec = BluetoothAudioCodec.auto,
     int trimMs = 0,
     bool enabled = true,
+    int audioOutputOffsetMs = 0,
   }) => BluetoothLatencyPolicy.computeDelayMs(
     enabled: enabled,
     info: info,
     codec: codec,
     trimMs: trimMs,
+    audioOutputOffsetMs: audioOutputOffsetMs,
   );
 
   group('蓝牙延迟策略', () {
@@ -127,6 +129,12 @@ void main() {
         framesPerBuffer: 192,
       );
       expect(delay(buffered), -191);
+    });
+
+    test('音频后端按 AAudio 基准校正画面延后量', () {
+      expect(delay(a2dp, audioOutputOffsetMs: -30), -157);
+      expect(delay(a2dp, audioOutputOffsetMs: 0), -187);
+      expect(delay(a2dp, audioOutputOffsetMs: 50), -237);
     });
 
     test('屏幕延迟合法范围和边界', () {

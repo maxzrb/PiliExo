@@ -41,6 +41,7 @@ import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/gesture_haptics.dart';
 import 'package:PiliPlus/utils/login_utils.dart';
+import 'package:PiliPlus/utils/live_stream_protocol.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/recommend_mix.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -1075,6 +1076,28 @@ abstract final class Pref {
   static int get bluetoothLatencyTrimMs =>
       _setting.get(SettingBoxKey.bluetoothLatencyTrimMs, defaultValue: 0);
 
+  static Map<String, int> get bluetoothLatencyTrimByOutput {
+    final raw = _setting.get(SettingBoxKey.bluetoothLatencyTrimByOutput);
+    if (raw is! Map) return const <String, int>{};
+    final result = <String, int>{};
+    for (final entry in raw.entries) {
+      final key = entry.key;
+      final value = entry.value;
+      if (key is String && value is num) {
+        result[key] = value.toInt();
+      }
+    }
+    return result;
+  }
+
+  /// 旧版只有一个全局微调；各后端首次使用时继承它，再分别保存自己的值。
+  static int bluetoothLatencyTrimMsFor(AudioOutput output) {
+    final overrides = bluetoothLatencyTrimByOutput;
+    final value = overrides[output.name];
+    if (value != null) return value;
+    return bluetoothLatencyTrimMs;
+  }
+
   static bool get enableAi =>
       _setting.get(SettingBoxKey.enableAi, defaultValue: false);
 
@@ -1293,7 +1316,10 @@ abstract final class Pref {
   static double get maxVolume => // desktop
       _setting.get(SettingBoxKey.maxVolume, defaultValue: 2.0);
 
-  static List? get liveStream => _setting.get(SettingBoxKey.liveStream);
+  static String get liveStreamProtocol => _setting.get(
+    SettingBoxKey.liveStreamProtocol,
+    defaultValue: LiveStreamProtocol.auto,
+  );
 
   static bool get enableDocProvider =>
       _setting.get(SettingBoxKey.enableDocProvider, defaultValue: false);

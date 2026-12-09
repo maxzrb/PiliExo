@@ -2470,6 +2470,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                       ? FirstFrameCover(
                           firstFrame: output.waitUntilFirstFrameRendered,
                           color: widget.fill,
+                          revealDelay: const Duration(milliseconds: 50),
                           child: texture,
                         )
                       : texture,

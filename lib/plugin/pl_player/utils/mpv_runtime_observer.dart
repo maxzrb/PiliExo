@@ -17,6 +17,28 @@ class MpvRuntimeObserver {
   final void Function(String, Map<String, Object?>)? _onTraceEvent;
   final traceProperties = <String, Object?>{};
   final metrics = MpvRuntimeMetrics();
+  int _startupLogCount = 0;
+
+  static final _signedUrl = RegExp(r'(https?://[^\s?]+)\?[^\s]*');
+
+  bool _shouldForwardMpvLog(String prefix, String text) {
+    final message = '$prefix $text'.toLowerCase();
+    return message.contains('hls') ||
+        message.contains('http') ||
+        message.contains('ffmpeg') ||
+        message.contains('opening') ||
+        message.contains('cache') ||
+        message.contains('demux') ||
+        message.contains('timeout') ||
+        message.contains('tls') ||
+        message.contains('failed') ||
+        message.contains('error');
+  }
+
+  String _redactSignedUrl(String text) => text.replaceAllMapped(
+    _signedUrl,
+    (match) => '${match[1]}?<redacted>',
+  );
 
   static const _traceProperties = <(String, int)>[
     ('time-pos', mpv.mpv_format.MPV_FORMAT_DOUBLE),
@@ -30,8 +52,15 @@ class MpvRuntimeObserver {
     ('vo-configured', mpv.mpv_format.MPV_FORMAT_FLAG),
     ('current-vo', mpv.mpv_format.MPV_FORMAT_STRING),
     ('hwdec-current', mpv.mpv_format.MPV_FORMAT_STRING),
+    ('video-format', mpv.mpv_format.MPV_FORMAT_STRING),
+    ('current-tracks/video/decoder-desc', mpv.mpv_format.MPV_FORMAT_STRING),
+    ('current-tracks/audio/decoder-desc', mpv.mpv_format.MPV_FORMAT_STRING),
     ('video-out-params/w', mpv.mpv_format.MPV_FORMAT_INT64),
     ('video-out-params/h', mpv.mpv_format.MPV_FORMAT_INT64),
+    ('video-params/w', mpv.mpv_format.MPV_FORMAT_INT64),
+    ('video-params/h', mpv.mpv_format.MPV_FORMAT_INT64),
+    ('demuxer-cache-state/fw-bytes', mpv.mpv_format.MPV_FORMAT_INT64),
+    ('cache-speed', mpv.mpv_format.MPV_FORMAT_INT64),
     ('demuxer-cache-time', mpv.mpv_format.MPV_FORMAT_DOUBLE),
     ('demuxer-cache-duration', mpv.mpv_format.MPV_FORMAT_DOUBLE),
     ('cache-buffering-state', mpv.mpv_format.MPV_FORMAT_INT64),
@@ -100,7 +129,8 @@ class MpvRuntimeObserver {
   void poll() {
     if (_client == nullptr) return;
     // 属性变化会合并；限制单次排空数量，避免异常事件挤占界面线程。
-    for (var index = 0; index < 32; index++) {
+    final limit = _onTraceEvent == null ? 32 : 256;
+    for (var index = 0; index < limit; index++) {
       final event = NativePlayer.mpv.mpv_wait_event(_client, 0).ref;
       if (event.event_id == mpv.mpv_event_id.MPV_EVENT_NONE) break;
       if (event.event_id == mpv.mpv_event_id.MPV_EVENT_SHUTDOWN) {
@@ -168,10 +198,23 @@ class MpvRuntimeObserver {
   }
 
   void _traceEvent(mpv.mpv_event event) {
+    final onTraceEvent = _onTraceEvent;
+    if (onTraceEvent == null) return;
     if (event.event_id == mpv.mpv_event_id.MPV_EVENT_LOG_MESSAGE &&
         event.data != nullptr) {
       final log = event.data.cast<mpv.mpv_event_log_message>().ref;
+      final prefix = log.prefix.toDartString().trim();
       final message = log.text.toDartString().toLowerCase();
+      final text = log.text.toDartString().trim();
+      // 首帧前转发 mpv 原始启动日志，定位 HLS/HTTP/缓存的具体等待点。
+      if (_startupLogCount < 160 && _shouldForwardMpvLog(prefix, text)) {
+        _startupLogCount++;
+        onTraceEvent('mpv.log', {
+          'prefix': prefix,
+          'level': log.level.toDartString().trim(),
+          'text': _redactSignedUrl(text),
+        });
+      }
       // 只输出固定分类，原始消息可能携带签名媒体地址。
       final diagnostic = switch (message) {
         _ when message.contains('resuming demuxer to end of cached range') =>
@@ -190,7 +233,7 @@ class MpvRuntimeObserver {
         _ => null,
       };
       if (diagnostic != null) {
-        _onTraceEvent!('mpv.demux', {'reason': diagnostic});
+        onTraceEvent('mpv.demux', {'reason': diagnostic});
       }
       return;
     }
@@ -211,7 +254,7 @@ class MpvRuntimeObserver {
             event.data != nullptr
         ? event.data.cast<mpv.mpv_event_end_file>().ref
         : null;
-    _onTraceEvent!('mpv.$name', {
+    onTraceEvent('mpv.$name', {
       if (end != null) 'reason': end.reason,
       if (end != null) 'error': end.error,
     });

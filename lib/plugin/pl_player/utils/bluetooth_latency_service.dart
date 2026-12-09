@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:PiliPlus/plugin/pl_player/models/audio_output_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/bluetooth_latency.dart';
+import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -16,9 +19,6 @@ class BluetoothLatencyService extends ChangeNotifier
   static const _channel = MethodChannel(
     'com.maxzrb.piliexo/bluetooth_latency',
   );
-  static const _calibrationChannel = EventChannel(
-    'com.maxzrb.piliexo/bluetooth_latency/calibration',
-  );
   static const _monitorInterval = Duration(seconds: 2);
 
   final ValueNotifier<BluetoothAudioInfo?> info = ValueNotifier(null);
@@ -26,6 +26,7 @@ class BluetoothLatencyService extends ChangeNotifier
 
   Future<void>? _refreshing;
   Timer? _monitor;
+  final Map<AudioOutput, int> _liveTrim = {};
   bool _observerAdded = false;
   bool _appResumed = true;
 
@@ -36,10 +37,19 @@ class BluetoothLatencyService extends ChangeNotifier
   BluetoothAudioCodec get codec =>
       BluetoothAudioCodec.fromName(Pref.bluetoothLatencyCodec);
 
-  int get trimMs => Pref.bluetoothLatencyTrimMs;
+  AudioOutput get audioOutput => AudioOutput.fromValue(Pref.audioOutput);
+
+  int get trimMs => trimMsFor(audioOutput);
+
+  int trimMsFor(AudioOutput output) =>
+      _liveTrim[output] ?? Pref.bluetoothLatencyTrimMsFor(output);
 
   int get videoDelayMs =>
       BluetoothLatencyPolicy.videoDelayMs(signedDelayMs.value);
+
+  int get media3VideoDelayMs => BluetoothLatencyPolicy.videoDelayMs(
+    computeDelayMs(audioOutput: AudioOutput.audiotrack),
+  );
 
   String get mpvAudioDelaySeconds =>
       (signedDelayMs.value / 1000).toStringAsFixed(3);
@@ -58,7 +68,57 @@ class BluetoothLatencyService extends ChangeNotifier
     return '$name · ${current.protocol.desc}$active';
   }
 
-  String get summaryText => '$statusText；预计画面延后 $videoDelayMs ms';
+  String get summaryText =>
+      '$statusText · ${audioOutput.label}；预计画面延后 $videoDelayMs ms';
+
+  int computeDelayMs({int? trimMs, AudioOutput? audioOutput}) {
+    final output = audioOutput ?? this.audioOutput;
+    return BluetoothLatencyPolicy.computeDelayMs(
+      enabled: Pref.bluetoothLatencyCompensation,
+      info: info.value,
+      codec: codec,
+      trimMs: trimMs ?? trimMsFor(output),
+      audioOutputOffsetMs: output.bluetoothVideoDelayOffsetMs,
+    );
+  }
+
+  void previewTrimMs(int value, {AudioOutput? output}) {
+    final target = output ?? audioOutput;
+    _liveTrim[target] = value.clamp(
+      BluetoothLatencyPolicy.minTrimMs,
+      BluetoothLatencyPolicy.maxTrimMs,
+    );
+    final delay = computeDelayMs(audioOutput: target);
+    if (target == audioOutput && signedDelayMs.value != delay) {
+      signedDelayMs.value = delay;
+    }
+    final media3Delay = BluetoothLatencyPolicy.videoDelayMs(
+      target == AudioOutput.audiotrack
+          ? delay
+          : computeDelayMs(audioOutput: AudioOutput.audiotrack),
+    );
+    if (Platform.isAndroid) {
+      unawaited(_applyMedia3Delay(media3Delay));
+    }
+    notifyListeners();
+  }
+
+  Future<void> setTrimMs(int value, {AudioOutput? output}) async {
+    final target = output ?? audioOutput;
+    _liveTrim.remove(target);
+    final overrides = Map<String, int>.from(
+      Pref.bluetoothLatencyTrimByOutput,
+    );
+    overrides[target.name] = value.clamp(
+      BluetoothLatencyPolicy.minTrimMs,
+      BluetoothLatencyPolicy.maxTrimMs,
+    );
+    await GStorage.setting.put(
+      SettingBoxKey.bluetoothLatencyTrimByOutput,
+      overrides,
+    );
+    await refreshAndApply();
+  }
 
   Future<void> refreshAndApply() async {
     await _refreshing;
@@ -84,36 +144,40 @@ class BluetoothLatencyService extends ChangeNotifier
     }
 
     final enabled = Pref.bluetoothLatencyCompensation;
-    final delay = BluetoothLatencyPolicy.computeDelayMs(
-      enabled: enabled,
-      info: current,
-      codec: codec,
-      trimMs: trimMs,
-    );
-    final nextVideoDelay = BluetoothLatencyPolicy.videoDelayMs(delay);
-
     info.value = current;
+    final delay = computeDelayMs(
+      audioOutput: audioOutput,
+      trimMs: trimMsFor(audioOutput),
+    );
+    final media3VideoDelay = BluetoothLatencyPolicy.videoDelayMs(
+      BluetoothLatencyPolicy.computeDelayMs(
+        enabled: enabled,
+        info: current,
+        codec: codec,
+        trimMs: trimMsFor(AudioOutput.audiotrack),
+        audioOutputOffsetMs: AudioOutput.audiotrack.bluetoothVideoDelayOffsetMs,
+      ),
+    );
+
     if (signedDelayMs.value != delay) {
       signedDelayMs.value = delay;
     }
 
     if (Platform.isAndroid) {
-      try {
-        await _channel.invokeMethod<void>(
-          'setVideoDelayMs',
-          nextVideoDelay,
-        );
-      } catch (_) {
-        // 插件尚未注册或旧宿主不支持时，mpv 路线仍可独立工作。
-      }
+      await _applyMedia3Delay(media3VideoDelay);
     }
 
     _syncMonitor(enabled);
     notifyListeners();
   }
 
-  Stream<int> calibrationCues() =>
-      _calibrationChannel.receiveBroadcastStream().cast<int>();
+  Future<void> _applyMedia3Delay(int delayMs) async {
+    try {
+      await _channel.invokeMethod<void>('setVideoDelayMs', delayMs);
+    } catch (_) {
+      // 插件尚未注册或旧宿主不支持时，mpv 路线仍可独立工作。
+    }
+  }
 
   /// 把当前时间线偏移同步给 mpv；无播放器时安全忽略。
   void applyToMpv(Player? player) {

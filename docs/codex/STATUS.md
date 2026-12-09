@@ -1,5 +1,19 @@
 # PiliExo AI 工作状态
 
+- 2026-12-08 13:26 直播协议设置已收口为最终粒度：画质 > 协议 > 编码，6 项协议，自动跟随服务端，显式协议按“同协议其他容器 → 其他协议/未知协议”回退；播放器内手动线路只作用于当前房间。全量 376 项测试通过。r2 候选 `d6398de2…f05175bb` 已覆盖安装 MEP-AN00，设备哈希一致；安装后已启动应用进程，设备随后进入 Doze，观感核验交给用户。
+
+- 2026-12-08 12:39 直播设置已补“直播优先线路（协议 + 编码）”预设，并明确画质优先：原画没有 HEVC 时留在原画用 AVC，不因编码偏好掉到超清。FLV 增加 2 秒无首帧 CDN 回退；一次性 HLS→FLV/AVC 迁移已移除。候选 `6bde791d…428a` 已安装，等待真机核验。
+
+- 2026-12-08 11:45 HLS 起播慢的真实根因已定位到 CDN 主节点拉 m3u8 冷启动约 3 秒，不是解码。新增 HLS 多 CDN 并发探测与清单预热后，trace 从进入直播间到首帧 **1.337 秒**（媒体打开到首帧 0.756 秒）。非 trace 的 HLS 候选已构建安装，等待用户主观确认。
+
+- 2026-12-08 10:44 直播 FLV/AVC 迁移 trace 已确认慢点：旧 HLS/TS/HEVC 从 `page.init` 到首帧 5.907 秒，新 `http_stream/flv/avc` 为 1.629 秒，媒体打开到首帧 5.675 → 1.359 秒。设置迁移与预置静音生效，等待用户主观确认直播速度和点播色块遮罩。
+
+- 2026-12-08 10:29 用户核验 `surface-false` 候选后反馈：普通视频起播再次出现全播放器色块，直播仍明显加载慢。已改为“首帧尺寸+播放位置稳定后再撤遮罩”，直播改为预置静音而不重挂音轨，并构建安装带 `PILIEXO_LIVE_START_TRACE` 的 arm64 候选；等待用户打开一次直播后读取日志。
+
+- 2026-12-08 10:05 直播 Surface 回退候选已用 Flutter 3.47.9 本机构建并覆盖安装 MEP-AN00；设备端哈希 `3603b394…38f2` 与本地一致，版本 `26.12.7 / 55`，等待用户自行核验。改动未提交、未发布。
+
+- 2026-12-08 09:47 直播起播慢的根因已定位到 `v26.11.24.1` 将 `androidAttachSurfaceAfterVideoParameters` 全局设为 `true`，现按上游恢复为 `false`；蓝牙延迟查询不再阻塞默认建流。8 项定向测试通过，静态分析无错误或警告；真机起播速度尚未复验，改动未提交、未发布。
+
 - 2026-12-07 20:39 `v26.12.7.1` 已公开并设为 GitHub Latest，ModelScope 镜像和两处完整回读均通过。发布源码为 `f5677bfa5`，annotated tag object 为 `3cfb58635`；`v26.12.6.2` 标签保持不动，Actions 仍关闭。正式双 ABI 包为 `26.12.7 / 55`，363 项 Flutter 测试通过。
 
 - 2026-12-06 23:38 开始发布 `v26.12.6.2`。该版本汇总 PRTS 空降助手动作兼容、关于/社区入口和 Android 直播首帧后放声修复，应用版本 `26.12.6+2`、Android versionCode 54，发布构建与真机验收待完成。
@@ -3000,3 +3014,302 @@ be84b8113b0eb8504b204f481bab021ad45a75ef8d0c764f86486469a21982a7  PiliExo_androi
 - 两个 APK 均通过原正式证书 V2、16 KB 对齐、单 ABI 原生库、AOT 内嵌源码提交、PRTS 新地址、`GeneratedPluginRegistrant`、29 个插件及 mpv/Media3 FFmpeg 校验。arm64 为 32,975,553 字节，SHA-256 `1cfd43a058bd4c031173cf5f3ecde10b110e49fd6d649e9c734eb583041dd30c`；ARMv7 为 33,032,095 字节，SHA-256 `01d638c81329975b4f41eb91284d3f986e9bc9345dbb8da20bc132bb2e248d2c`。
 - `SHA256SUMS.txt` 为 216 字节，SHA-256 `09c08c75e3a08dc6ec8bddb9d8845c044c8f5dfa0c65b08035b4a81edbdb4727`。GitHub Release 已公开、非预发布并设为 Latest；GitHub 三个资产已逐包下载回读，ModelScope `releases/v26.12.7.1/` 三个文件也已完整下载，长度和 SHA-256 与本机一致。
 - 本机产物位于 `dist/release/v26.12.7.1/`，构建与远端证据位于 `tmp/release-v26.12.7.1/`。[GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.7.1) · [ModelScope 镜像](https://modelscope.cn/datasets/AerithDream/PiliExo/files)
+
+## 2026-12-08 09:47 直播起播慢根因与 Surface 挂载回退
+
+- 用户反馈 PiliNara 直播起播明显更快，要求核查本地连续直播起播改动是否造成拖慢。对照 `PiliNara eca9c04`、`PiliPlus b2d6a5bef` 与当前 `main` 后，三处均使用 `androidAttachSurfaceAfterVideoParameters: false`；本地在 `abdc2e076`（`v26.11.24.1`）发布准备中改为 `true`，与上游相反。
+- 当时改为 `true` 的原因记录在 `docs/codex/STATUS.md` 2026-11-24 22:22：担心 media-kit 在 1×1 Surface 上开始绘制会产生纯色首帧，改为先确定视频尺寸再接入 Surface；对应发布说明是修复 mpv 兼容路线起播偶发闪灰和色块。该轮也记录“实际色块未在真机复现”，属于预防性延迟挂载，不应让直播起播承担代价。上游 `b2d6a5bef` 已因 `#3238` 加载变慢、`#3239` 直播画面延迟将该参数全局回退为 `false`。
+- 修复 `lib/plugin/pl_player/controller.dart`：`androidAttachSurfaceAfterVideoParameters` 全局恢复为 `false`，跟随上游；保留首帧遮罩和 `SimpleVideo` 的 1×1 填充色兜底。蓝牙延迟刷新仅在 `Pref.bluetoothLatencyCompensation` 开启时同步等待，默认路径不再为平台查询阻塞建流。
+- 验证：`live_video_startup_test.dart`、`live_room_startup_test.dart`、`fixed_video_viewport_test.dart` 共 8/8 通过；`flutter analyze --no-pub` 对两个改动文件为 0 error、0 warning、4 条既有 info；`git diff --check` 通过。
+- 未完成：直播首帧耗时、起播后音轨恢复和点播暂停首帧裁切/闪灰待用户真机核验。工作区另有上轮直播 trace 探针未提交，不属于本次运行路径；未改版本号、未提交、未推送、未发布。
+
+## 2026-12-08 10:05 直播 Surface 回退候选构建与安装
+
+- 发布前门禁通过：Flutter 3.47.9 工具链、README 版本、29 个 Android 插件和 `pili_release.json` 均通过。本机此前直接调用公共 `flutter` 会落到 3.47.2，后续必须显式使用 `C:/Users/maxzr/.codex/vendor_imports/flutter-3.47.9/bin/flutter.bat`。
+- 本机构建命令为 `flutter --no-version-check build apk --release --split-per-abi --target-platform android-arm64 --dart-define-from-file=pili_release.json --no-pub`，Gradle `assembleRelease` 耗时 248.8 秒，未使用 GitHub Actions。首次后台构建被工具会话截断，第二次复用缓存完成。
+- arm64 候选 `dist/integration/live-surface-false-20261208/PiliExo_android_v26.12.7.1_candidate_surface-false_arm64.apk` 为 32,981,427 字节，SHA-256 `3603b394c911ca630e0ef28ff77b7690286da23c5bbae007c7773a246e6938f2`；AOT 内嵌提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7`。
+- 静态验收：`tool/verify_release_apk.py` 通过；`aapt2` 为 `com.maxzrb.piliexo / 55 / 26.12.7`；V2 正式证书与既有证书一致；`zipalign -c -P 16` 通过；APK 内 arm64 `libmpv.so` 与仓库定制核心逐字节一致，SHA-256 `c5ce0f23…b364b9`。
+- 真机：`adb install -r` 成功，MEP-AN00 的 `base.apk` 为 32,981,427 字节，设备端 `sha256sum` 为 `3603b394c911ca630e0ef28ff77b7690286da23c5bbae007c7773a246e6938f2`，与本机一致；`versionCode=55`、`versionName=26.12.7`、`lastUpdateTime=2026-12-08 10:05:08`，`firstInstallTime=2026-09-02 15:19:05` 保持。USB 完整拉取 APK 时反复掉线，改用设备端 `sha256sum` 回读。
+- 候选为普通 Release 包，未启用 `PILIEXO_LIVE_START_TRACE`，没有首帧定量数据；未启动应用或进入直播间，等待用户自行核验起播速度、声音恢复及点播暂停首帧观感。证据见 `dist/integration/live-surface-false-20261208/` 与 `tmp/live-surface-false-20261208/`。
+
+## 2026-12-08 10:29 用户核验反馈与直播 trace 候选
+
+- 用户核验 `3603b394…` 候选后确认两项回归：普通视频起播再次出现全播放器色块；直播起播仍明显缓慢、加载很久。前者证明全局 `false` 会暴露 media-kit 的 1×1 纯色首帧封底失败；后者证明 `androidAttachSurfaceAfterVideoParameters` 不是直播慢的主因，之前把它当成唯一根因的结论不成立。
+- `lib/plugin/pl_player/widgets/first_frame_cover.dart` 改为状态组件：首帧通知后继续等待有效视频尺寸，再等待播放位置推进或 600 ms 超时，最后保留 200 ms 稳定窗口才撤下底色。遮罩只影响显示，不延迟播放器打开或起播。
+- 直播音轨不再使用 `aid=no`/`aid=auto` 重挂；`Media` 以文件局部 `mute=yes` 打开，首帧后恢复音量和 `mute=no`。目标是消除音轨重新挂载造成的二次缓冲，同时仍保证首帧前不出声。
+- `lib/pages/live_room/controller.dart` 的 trace 新增直播设置摘要：默认/蜂窝直播画质、直播流协议/格式/编码、直播 CDN 主机（不记录完整签名 URL）。试机包以 `PILIEXO_LIVE_START_TRACE=true` 构建，用于把慢点定位到 API、建播放器、打开媒体、首帧、音轨恢复中的具体阶段。
+- 新 arm64 候选 `dist/integration/live-audio-mute-trace-20261208/PiliExo_android_v26.12.7.1_candidate_audio-mute-trace_arm64.apk` 为 32,990,951 字节，SHA-256 `4a96d5e350b7e1e87f22be92ab5ab41df73aad24fd8d9d44cba0996fdc84ed2b`。Flutter 3.47.9 本机构建，`verify_release_apk.py`、V2 正式签名、16 KB 对齐和版本 `26.12.7 / 55` 通过。
+- 已覆盖安装 MEP-AN00，设备端 `base.apk` 哈希与本地一致，`lastUpdateTime=2026-12-08 10:28:21`，`firstInstallTime` 保持。`adb logcat` 已清空；下一步由用户打开一次直播，再采集 `PILIEXO_LIVE_START` 事件和完整播放日志。定向测试 9/9 通过，静态分析 0 error/0 warning、4 条既有 info。
+
+## 2026-12-08 10:44 直播 FLV/AVC 迁移 trace 结果
+
+- 用户打开一次直播后，`PILIEXO_LIVE_START` trace 证明设置迁移已生效：`qnWifi=10000 qnCellular=10000 stream=http_stream,flv,avc liveCdn=`，接口返回 `source protocol=http_stream format=flv codec=avc qn=10000 urlIndex=0 host=cn-jsnt-ct-01-06.bilivideo.com`。此前持久化的 `http_hls,ts,hevc` 已被迁移到低延迟组合。
+- 同一设备对照：旧 HLS 候选从 `page.init` 到 `texture.firstFrame` 为 5.907 秒（`mpv.open.reply` 到首帧 5.675 秒，API 201 ms、播放器初始化 18 ms）；新 FLV/AVC 候选为 1.629 秒（媒体打开到首帧 1.359 秒，API 219 ms、播放器初始化 30 ms）。首帧快照为 `codec=h264 w=1280 h=720 fps=30.000000 vo=yes aid=1`，首帧后约 11 ms 完成 `audio.output.unmuted` 和 `audio.restored`。
+- 探针在 `mpv.mpv.start` 后每 200 ms 采样，1.2 秒前 `idle=true`，媒体属性尚未就绪；直播缓存类属性仍返回 `-`。本轮只能确认慢点在 HLS 线路及媒体打开阶段，不能进一步区分服务端分片、demuxer 或解码器初始化的占比。
+- 新候选 `dist/integration/live-flv-migration-trace-20261208/PiliExo_android_v26.12.7.1_candidate_flv-avc-trace_arm64.apk` 为 32,992,871 字节，SHA-256 `d5fc6cb73c23a805adda470413010c0802b102005c4e575ba57fc0d4baf515cb`，AOT 内嵌提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 默认值同步说明：`liveQuality` 默认改为 10000，与 PiliNara `LiveQuality.origin.code` 对齐；`liveStream` 默认改为 `http_stream/flv/avc`，这是本地为降低首帧延迟做的选择，PiliPlus 上游默认仍是 `http_stream/flv/hevc`。已有 HLS 或 FLV/HEVC 设置会通过一次性迁移键切到低延迟组合。
+- 静态验收：`verify_release_apk.py` 通过，`GeneratedPluginRegistrant` 存在；V2 正式证书 DN `CN=PiliExo Release, OU=PiliExo, O=maxzrb, C=CN`；16 KB 对齐通过；`aapt2` 显示包名 `com.maxzrb.piliexo`、versionCode 55、versionName 26.12.7、arm64。
+- 真机：MEP-AN00 覆盖安装成功，设备端 `base.apk` SHA-256 与本地一致，`lastUpdateTime=2026-12-08 10:37:53`，`firstInstallTime=2026-09-02 15:19:05` 保持。Trace 文件为 `tmp/live-flv-migration-trace-20261208/live-capture.txt`。
+- 验证边界：用户尚未对迁移后的直播起播速度和点播色块遮罩给出主观确认；该包启用 `PILIEXO_LIVE_START_TRACE=true`，是诊断候选，不是发布包。改动未提交、未推送、未发布。定向测试 13/13 通过，静态分析 0 error / 0 warning、4 条既有 info。
+
+## 2026-12-08 11:45 HLS 多 CDN 探测与 1.337 秒首帧
+
+- 用户指出 PiliNara 即使使用 `http_hls,ts,hevc` 也很快，推翻了“HLS 协议本身慢”的判断。强制 HLS 并打开 mpv 原始启动日志后，确认慢点：`Opening ...m3u8` 到 `Mime-type` 间隔 3.048 秒，首帧前大部分时间在等 CDN 返回主清单；播放器创建、API 和解码都不是主因。
+- 手机 curl 同一节点冷启动 TTFB 为 2.59 秒；备用节点 `d1--cn-gotcha104b` 为 0.32～0.70 秒。后续请求因边缘缓存变快。结论是主 CDN 节点冷清单响应慢，不能只固定 index 0。
+- 新增 `lib/utils/live_cdn_probe.dart`：HLS 起播时并发请求当前 codec 下全部 `urlInfo`，读取主清单完成预热，取最先返回 200 的节点；预算 1500 ms，超时则回到用户选择。手动在播放器里选 CDN 时 `probeFastest` 为 false，不覆盖用户选择。
+- 按用户建议，探测范围是 HLS/TS 当前编码下列出的全部 CDN。当前房间只有 2 个候选：index 0 返回 240 ms，index 1 返回 344 ms，最终选 index 0。
+- 新 trace：`page.init` → `texture.firstFrame` **1.337 秒**；`mpv.open.reply` → 首帧 **0.756 秒**；`Mime-type` 在打开后 297 ms 到达。首帧快照 `codec=h264 w=1280 h=720 fps=30`，首帧后约 11 ms 恢复音频。
+- 透明度说明：设置摘要为 `http_hls,ts,hevc`，但本次实际 `source codec=avc`。该房间/画质下服务端未返回可用的 HEVC 流，选择逻辑回退到 AVC；这不是探测造成的，也不影响本次起播结论。
+- PiliNara 同款 stock `libmpv.so`（SHA-256 `e03d7145…ae98`）已做隔离测试，但该次 HLS URL 在 5.3 秒时 `ffurl_read` 超时，未形成有效启动对照。随后已恢复定制 libmpv（SHA-256 `c5ce0f23…64b9`），未改原生库。
+- 非 trace 验收候选 `dist/integration/live-hls-diagnostic-20261208/PiliExo_android_v26.12.7.1_candidate_hls-cdn-probe_arm64.apk` 为 32,988,218 字节，SHA-256 `fa81ae19134aae4674fc75403f6d429e6c2f0c2f4a7cea7050cca146050d9e9b`，版本 `26.12.7 / 55`。为验收 HLS 路径，该包通过 dart-define 强制 `http_hls,ts,hevc`，但未启用 `PILIEXO_LIVE_START_TRACE`。
+- 静态验收：`verify_release_apk.py`、V2 正式证书、16 KB 对齐、`aapt2` 版本和 `GeneratedPluginRegistrant` 通过。定向测试 16/16 通过，静态分析 0 issue。MEP-AN00 覆盖安装哈希一致，`lastUpdateTime=2026-12-08 11:45:03`，`firstInstallTime` 保持。
+- 边界：用户尚未主观确认非 trace 包的速度和点播色块。先前的一次性 HLS→FLV/AVC 迁移和默认值改动现在已非必要，是否移除待用户确认后处理；改动未提交、未推送、未发布。
+
+## 2026-12-08 12:39 直播线路设置、画质优先与 FLV 回退
+
+- 设置页原本只有直播画质和“直播 CDN 设置”，不能选择 HLS/FLV 或直播编码。已在“画质与音质”增加“直播优先线路（协议 + 编码）”预设：自动、HTTP-FLV/AVC、HTTP-FLV/优先 HEVC、HLS/AVC、HLS/优先 HEVC；播放器内切换线路仍会写回同一设置。
+- 用户明确要求画质优先。实测房间 `22194248` 在 `qn=10000` 下服务端只返回 AVC：`http_stream/flv/avc`、`http_hls/ts/avc`、`http_hls/fmp4/avc`，没有 HEVC；HEVC 只在超清等画质出现。因此“HLS/优先 HEVC”在原画会回退 HLS/AVC，不会悄悄把画质降到超清。
+- 新增 `lib/utils/live_stream_selector.dart`：按协议、格式、编码逐级匹配，并先按请求画质过滤编码；同画质没有 HEVC 时优先 AVC；请求协议不存在时才回退另一协议。4 项回归覆盖原画/超清、FLV/HLS 和协议回退。
+- FLV 增加 CDN 回退：先按当前节点直接起播，若 `2000 ms` 后仍未出首帧且仍有备用节点，则切到下一个 CDN URL，每个候选项最多尝试一次。阈值从播放器初始化完成起算，避开正常约 1.36 秒的首帧；HLS 已有清单探测，不重复回退。
+- 移除一次性 HLS→FLV/AVC 迁移、迁移键和对应测试；保留 `liveQuality=10000`、`liveStream=http_stream/flv/avc` 作为可见默认值，用户可在新设置中修改。没有做直播 `false`、点播 `true` 的 Surface 分叉。
+- 验证：`flutter analyze` 对 9 个改动文件 0 issue；定向测试 16/16 通过。新候选 `dist/integration/live-hls-diagnostic-20261208/PiliExo_android_v26.12.7.1_candidate_live-cdn-settings_arm64.apk` 为 32,986,275 字节，SHA-256 `6bde791d30be1efeddafbb0c63224b1e0643d888b4b4a56b0ee2686766a2428a`，版本 `26.12.7 / 55`；`verify_release_apk.py` 和 16 KB 对齐通过，MEP-AN00 覆盖安装哈希一致。
+- 边界：用户尚未核验新设置页、HLS 实际起播、FLV 正常起播与回退、点播色块。该包不启用 trace，也不强制线路；AOT 内嵌提交仍为 `5ef75b4ce`，改动未提交、未推送、未发布。
+
+## 2026-12-08 13:26 直播协议设置最终收口与 r2 候选
+
+- 用户确认最终颗粒度：顺序固定为 **画质 > 协议 > 编码**；全局协议只保留 `自动`、`HTTP-FLV`、`HTTP-TS`、`HTTP-fMP4`、`HLS-TS`、`HLS-fMP4` 六项，不再把“低延迟”或编码组合写进协议预设。`自动` 完全跟随服务端 `stream/format` 顺序，仍以请求画质过滤；显式协议先选指定协议/容器，再回退同协议其他容器，最后按服务端顺序回退其他协议，服务端新增的未知协议自动纳入回退。
+- 编码跟随当前网络下的 `Pref.preferCodecs` / `Pref.preferCodecsCellular`；同一请求画质缺少首选编码时使用该画质可用编码，不因 HEVC 偏好降到超清。播放器内手动线路通过 `_liveStreamSessionOverride` 只覆盖当前房间，不再写回全局。
+- 存储键从旧 `liveStream` 列表改为 `liveStreamProtocol` 字符串，默认 `auto`。旧列表不迁移，避免把过去播放器内的临时线路误当成全局偏好；本次覆盖安装后的新键缺失即走 `自动`。
+- `live_stream_selector_test.dart` 扩为 9 项，覆盖自动服务端顺序、HLS-TS 原画 AVC、同协议 fMP4 回退、跨协议 FLV 回退、未知协议、手动会话覆盖、画质内编码优先和画质缺失回退。连同 CDN 探测、直播启动及首帧遮罩测试共 21/21 通过；Flutter 全量测试 376/376 通过。
+- 定向静态分析覆盖 15 个目标文件，0 error、0 warning，仅 4 条既有 info（均位于未改动的播放器代码行）；`git diff --check` 通过。`verify_android_plugins.ps1` 通过 29 个原生插件。
+- 首轮包完成后又给 MPV 观察器的日志转发补上空回调保护：`_traceEvent` 先取得本地非空回调，避免未来在未开启诊断的调用路径上直接解引用。该改动不改正常播放行为，但需要重新构建以保持源码、测试和 APK 一致。
+- 最终 r2 候选 `dist/integration/live-protocol-final-r2-20261208/PiliExo_android_v26.12.7.1_candidate_live-protocol-r2_arm64.apk` 为 32,991,820 字节，SHA-256 `d6398de24e25c71258668643e9809c1fd9093b703bb795b6fadbf091f05175bb`。Flutter 3.47.9 本机构建，Gradle 122.0 秒；构建仅使用 `pili_release.json`，未强制协议、未启用 `PILIEXO_LIVE_START_TRACE`。
+- 静态验收：`verify_release_apk.py` 通过 AOT `5ef75b4ce`/版本/插件/arm64 必要库；`aapt2` 为 `com.maxzrb.piliexo / 55 / 26.12.7`；V2 正式证书 SHA-256 `b96dcddf…dbb8f51`；`zipalign -c -P 16 4` 通过；APK 内 `libmpv.so` 为 14,463,984 字节，SHA-256 `c5ce0f23…b364b9`，与定制核心一致。
+- 真机：MEP-AN00 覆盖安装成功，设备端 `base.apk` 大小和 SHA-256 与本地一致；`lastUpdateTime=2026-12-08 13:21:55`，`firstInstallTime` 保持。安装后已发送冷启动命令，应用进程 `19922` 正在运行；设备随后进入 Doze，未重复截取 r2 前台 UI。同一界面在 r1 已确认进入可操作的“蓝牙延迟补偿”设置页，不是系统启动页；USB 全程多次掉线，但安装哈希和进程均分别回读。
+- 边界：尚未核验设置页六项、各协议实际起播速度、手动线路的会话隔离、普通视频整屏色块和直播声音恢复；这些交由用户真机核验。改动未提交、未推送、未发布，标签未移动。证据见 `dist/integration/live-protocol-final-r2-20261208/` 与 `tmp/live-protocol-final-r2-20261208/`。
+
+## 2026-12-08 16:17 蓝牙延迟补偿按钮恢复与 r2 候选
+
+- 用户澄清：额外补偿原本是 0，只是在找“开始校准”按钮时没找到，才随手拖动补偿条；不要再用“同一校准视频、使用同一输出”这类防御性解释。
+- 修复：`bluetooth_latency_test_dialog.dart` 保留原有 `TextButton` 样式，将副文案收紧为“当前音频后端 + 预计画面延后”，移除状态长句；`bluetooth_latency_set.dart` 的“额外补偿”副标题只保留当前后端与补偿值，移除“按实际播放链路校准”。
+- 回归：`bluetooth_latency_test_dialog_test.dart` 改为 `previewEnabled: true`，断言“开始校准”按钮存在且可点击；不实际启动媒体播放器。
+- 验证：3.47.9 定向测试 15/15 通过；3.47.2 全量测试 379/379 通过；3.47.9 定向 analyze 四文件 No issues；`git diff --check` 仅报 CRLF 提示。
+- 构建：r2 候选 `dist/integration/bluetooth-sync-final-r2-20261208/PiliExo_android26.12.7.1_candidate_bluetooth-sync-r2_arm64.apk`，33,017,137 字节，SHA-256 `cb2abfcb0f95750825dedc6f4aebf5eb92015fcc96e749c6d3a2ba5dee9706f4`，AOT 提交 `5ef75b4ce`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py` 通过；`zipalign -c -P 16 4` 通过；`apksigner` V2 证书 `b96dcddf...` 通过；`verify_android_plugins.ps1` 29 个原生插件通过；APK 内 `assets/media/bluetooth_latency_calibration.mp4` 27269 字节，SHA-256 `512d90fa...` 与本地一致；`libmpv.so` SHA-256 `c5ce0f23...b364b9` 与定制核心一致。
+- 边界：`adb devices` 为空，本轮未安装、未冷启动、未做真机听感验收；不将候选写成已通过真机验证。改动未提交、未推送、未发布。
+
+## 2026-12-08 17:24 蓝牙校准 r3 根因与安装
+
+- 根因：校准对话框把闪白交给 `media_kit` 视频纹理，但该纹理在弹窗内没有产出帧，所以按钮已变“停止”，画面却没有闪白。
+- 修复：删除对话框内的视频控制器依赖，改由 Flutter 定时器直接驱动闪白；`media_kit` 播放器只播放标定蜂鸣，继续使用当前 `ao` 与逐后端补偿。滑块改变闪白相对蜂鸣的相位。
+- 验证：3.47.9 定向测试 15/15 通过；定向 analyze No issues；`verify_release_apk.py`、`zipalign -c -P 16 4`、V2 证书通过。
+- r3 候选 33,017,907 字节，SHA-256 `db064f5032fe30aa0445a06211d24514a2d57c690744623392f4bb8f3898f555`。MEP-AN00 覆盖安装成功，设备端大小与哈希一致，`versionCode=55`、`versionName=26.12.7`、`lastUpdateTime=2026-12-08 17:24:03`，首次安装时间保持。
+- 边界：安装后未再操作界面，闪白、蜂鸣与补偿手感交由用户验收；改动未提交、未推送、未发布。
+
+## 2026-12-08 17:59 移除校准回馈并加入播放器实时滑块
+
+- 用户指出 `AudioTrack` 的表现与实际播放链路不符，要求移除闪白、蜂鸣和“开始校准”，只保留补偿值、滑块和“声音先到/后到”。
+- 设置页“额外补偿”改为纯滑块；播放器右上角三点设置新增“蓝牙延迟补偿”，打开底部半透明悬浮滑块，视频和周边保持可见，仅滑块与必要文字清晰。
+- 实时能力确认：mpv 播放中直接改 `audio-delay`；Media3 渲染器逐帧读取 `setVideoDelayMs`，两条路线都支持实时。滑块按当前路线选择 `aaudio` 或 `audiotrack` 目标，拖动只改内存，松手/关闭才持久化。
+- 标定媒体和原生蜂鸣代码已移除，`assets/media` 不再打包。
+- r6 候选 32,990,037 字节，SHA-256 `9737953f8f67936198941ee8d7376d14af02fd1c3ac7849ed83e8dbf3fdf9bf5`；Flutter 3.47.9 全量 380/380、定向 analyze 无问题，静态门禁、V2 签名、16KB 对齐通过。
+- 17:59 时安装未完成：无线调试端点消失，mDNS 的 `192.168.0.52:38761` 拒绝连接；设备重新上线后直接安装 r6。改动未提交、未推送、未发布。
+
+## 2026-12-08 18:55 蓝牙实时补偿滑块 r6 安装
+
+- 无线调试端点恢复后，已将 r6 覆盖安装到 MEP-AN00。设备端 `base.apk` 为 32,990,037 字节，SHA-256 `9737953f8f67936198941ee8d7376d14af02fd1c3ac7849ed83e8dbf3fdf9bf5`，与本机一致；`versionCode=55`、`versionName=26.12.7`、`lastUpdateTime=2026-12-08 18:55:23`，`firstInstallTime=2026-09-02 15:19:05` 保持。
+- 按用户要求，安装后未启动应用、未操作界面；三点菜单实时滑块、半透明遮罩、声音前后提示和松手持久化均由用户自行验收。因此本轮不记为真机功能通过，只记录安装与静态产物一致。
+- 代码侧已确认闪白、蜂鸣和“开始校准”按钮三条旧回馈路径不存在；设置页“额外补偿”弹窗只保留滑块与“声音先到/后到”。播放器三点菜单按当前路线选择 `aaudio` 或 `audiotrack`，mpv 改 `audio-delay`，Media3 改逐帧视频延迟。改动未提交、未推送、未发布。
+
+## 2026-12-08 19:19 非模态蓝牙补偿浮层与中心关闭按钮
+
+- 用户反馈：调节滑块时点视频区域会把浮层退出，且无法在浮层打开时暂停或找画面。根因是 `showDialog` 的模态 barrier 同时拦截视频手势，`barrierDismissible: true` 又把外部点击解释为关闭。
+- 修复：改为根 `OverlayEntry` 非模态浮层。变暗层 `IgnorePointer`，只有底部滑块和屏幕中心 `×` 拦截触摸；点视频、双击暂停/继续、横向拖动找画面都继续作用于播放器，浮层保持。`×` 从面板角落移到屏幕正中，面板只保留标题、滑块和声音先到/后到。
+- 滑块 `onChangeEnd` 立即持久化；关闭时仅在尚未持久化时补写。浮层监听播放器路由 push/pop，离开播放器或打开新路由时自动移除。
+- 新增浮层回归测试覆盖点视频透传不关闭、中心 `×` 位置、松手持久化和关闭。蓝牙定向 17/17、Flutter 3.47.9 全量 381/381 通过；定向 analyze 无问题。
+- r7 候选 `dist/integration/bluetooth-slider-passthrough-20261208/PiliExo_android26.12.7.1_candidate_bluetooth-slider-passthrough_arm64.apk` 为 32,990,223 字节，SHA-256 `218d7fdedc8d4817ed3d4abc0bd498f5815c6ed183abfad9cc5b2f0d3624a99e`；静态门禁、V2 证书、16KB 对齐、29 插件、定制 libmpv 和“无 assets/media”均通过。
+- MEP-AN00 覆盖安装成功，设备端大小和哈希与本机一致，`lastUpdateTime=2026-12-08 19:19:46`，`firstInstallTime` 保持。安装后未启动应用、未操作界面；交互和听感由用户验收。改动未提交、未推送、未发布。
+
+## 2026-12-08 19:25 直播间浮层路由归属修正与 r8 安装
+
+- 复查直播间三点菜单发现 `PopupMenuButton.itemBuilder` 的 `context` 属于弹层路由，不是直播间 `GetPageRoute`。若沿用该 context，浮层不会随直播间路由 push/pop 清理，离开直播间后可能残留。
+- 改为使用 `HeaderControlState` 自身的页面 context，浮层绑定到直播间路由；VOD 原本就用页面 context，行为不变。
+- 重新格式化与定向 analyze 无问题；蓝牙定向 17/17、Flutter 3.47.9 全量 381/381 通过；`verify_android_plugins.ps1` 29 个插件和定制 libmpv 校验通过。
+- r8 候选 `dist/integration/bluetooth-slider-passthrough-r2-20261208/PiliExo_android26.12.7.1_candidate_bluetooth-slider-passthrough-r2_arm64.apk` 为 32,990,256 字节，SHA-256 `85aa36099f12a2e9392240da697288deaafecdf22a360badf5183806687ddbeb`；静态门禁、V2 证书、16KB 对齐、29 插件、定制 libmpv 和“无 assets/media”均通过。
+- MEP-AN00 覆盖安装成功，设备端大小和哈希与本机一致，`lastUpdateTime=2026-12-08 19:25:54`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；浮层透传、中心 `×`、实时调整与保存由用户验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-08 19:52 兼容播放器起播色块与爆音修复
+
+- 用户反馈兼容播放器起播时会“噗”一声，同时闪过整播放器的视频配色块；明确要求不能把 `androidAttachSurfaceAfterVideoParameters` 从 `false` 改为 `true`。
+- 根因保持 `false` 后，media-kit 会先挂载 1×1 Surface，`waitUntilFirstFrameRendered` 可能先于真实画面完成；旧遮罩等到尺寸和播放位置后只再保留 200 ms，真实帧更晚时 1×1 纯色会被拉满播放器。兼容播放器非直播路径没有首帧静音，直播路径又在首帧到达时直接满音量取消静音，分别对应爆音来源。
+- 修复：`FirstFrameCover` 改为黑底，并在原有尺寸/位置等待后通过 `player.screenshot()` 轮询到真实帧（截图宽高 >1）再撤罩，最多约 1.9 秒，截图不可用时按原超时放行；新增 `onReveal` 回调。兼容播放器（Android、非直播、非原生 mpv、非纯音频）新播放器以文件局部 `mute=yes` 打开并置音量 0，真实首帧且正在播放后用 8 步 × 12 ms 淡入；直播恢复音频也改走同一淡入，不再瞬间满音量取消静音。`androidAttachSurfaceAfterVideoParameters` 仍为 `false`，没有做直播/点播分叉。
+- 验证：`fixed_video_viewport_test.dart` 5/5 通过，Flutter 3.47.9 全量 381/381 通过；定向 analyze 无新增错误或警告，播放器文件仅有 4 条原有 info；`verify_android_plugins.ps1` 29 个原生插件和 libmpv HDR 核心校验通过。
+- 候选 `dist/integration/compat-startup-fix-20261208/PiliExo_android26.12.7.1_candidate_compat-startup-fix_arm64.apk` 为 32,983,820 字节，SHA-256 `6249e62385cd185c4d78db9d1d15f5eed92df782be4a572865e827ed5419a254`；`verify_release_apk.py`、V2 证书、16KB 对齐、版本/ABI、定制 libmpv 和“无 assets/media”均通过。
+- MEP-AN00 覆盖安装成功，设备端大小和哈希与本机一致，`lastUpdateTime=2026-12-08 19:52:29`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；色块和爆音是否消失由用户真机验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-08 20:13 屏蔽起播首帧后 500ms 内的丢帧
+
+- 用户确认上一版兼容播放器起播色块与爆音修复可行，但洞察仍会记录起播时 2–3 个丢帧，要求屏蔽起播 500ms 内的丢帧。本轮只改统计层，不改洞察 UI，也没有把 `androidAttachSurfaceAfterVideoParameters` 改回 `true`。
+- `PlaybackDropAccounting` 现在首帧前仍最多排除五帧；首次首帧会开启 500ms 整段屏蔽，窗口内所有新增丢帧都不进入 `droppedFrames` 和 `recentDroppedFrames`。边界采样只重建计数基线，之后恢复正常累计；后端原始计数继续通过 `rawDroppedFrames`/`excludedDroppedFrames` 保留。重复首帧快照不会重新开启窗口。
+- 控制器在首帧时启动 500ms 定时器，到点先轮询 mpv 属性并主动发布一次边界采样，避免只是等下一次每秒刷新时把 500ms 之后的正常丢帧也吞进窗口。重置播放会话和销毁控制器时都会取消该定时器。
+- 回归：新增“首帧前额度结束后首帧后仍整段排除”“500ms 边界内全排除、越界后计数”“重复首帧不重开窗口”三项；起播/长按定向 47/47，Flutter 3.47.9 全量 384/384 通过。长按固定样例中“切源 reset 后新会话”的期望已同步为新语义：500ms 内 8 帧全部排除。统计实现与新增测试定向 analyze 无问题；`controller.dart` 仅有 4 条既有 info，位置均不在本轮改动行。
+- 候选 `dist/integration/compat-startup-dropmask-20261208/PiliExo_android26.12.7.1_candidate_compat-startup-dropmask_arm64.apk` 为 32,994,956 字节，SHA-256 `45efb59a84ea18dbe70080d7fcfeb936e4e648878e2b1d80de9fac47b7af291c`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py` 通过；V2 正式证书 SHA-256 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`；`zipalign -c -P 16 4` 通过；单 arm64；APK 内 `libmpv.so` 14,463,984 字节、SHA-256 `c5ce0f23e9ac4f50f8a4096ab3be5c315e3337663f8f8dfb5c4e320cc6b364b9`，与仓库定制核心一致；无 `assets/media/`。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,994,956 字节，SHA-256 `45efb59a84ea18dbe70080d7fcfeb936e4e648878e2b1d80de9fac47b7af291c`，与本机一致；`lastUpdateTime=2026-12-08 20:13:58`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；起播洞察是否只显示原始排除计数、不再累计 2–3 个丢帧，由用户真机验收。改动未提交、未推送、未发布。
+
+## 2026-12-08 20:35 撤销丢帧屏蔽，修复截图轮询造成的起播卡顿
+
+- 用户反馈起播仍有概率丢帧，且实际体验变卡；明确不能靠屏蔽丢帧解决。复查后确认根因是上一版 `FirstFrameCover` 为判断“真实帧”每 80ms 调用一次 `player.screenshot()`：media-kit 的截图实现会调用 `screenshot-raw video`、复制整帧并等待播放器锁，轮询次数随起播时序变化，既会真实造成 VO 丢帧，也会推迟撤罩和音频淡入。
+- 已撤回 20:13 候选中的 500ms 丢帧屏蔽、边界采样定时器和相关测试/固定样例改动；`PlaybackDropAccounting` 恢复原有五帧起播容差，洞察重新统计真实丢帧，不再靠隐藏解决。
+- `FirstFrameCover` 不再截图。首帧通知后仍等 `rect` 有效，再以 16ms 间隔查询 `vo-configured` 与 `video-out-params/w/h`；只有输出器按真实画面尺寸配置后才撤罩，并额外等待两帧。只查 mpv 标量属性，不复制帧、不抢播放器锁。黑底和兼容播放器首帧后音频淡入保留。
+- 回归：起播/长按/洞察定向 44/44 通过；Flutter 3.47.9 全量恢复为 381/381 通过；新增遮罩尺寸用例和统计实现定向 analyze 无问题；`controller.dart` 仍仅 4 条既有 info，位置不在本轮改动行。`verify_android_plugins.ps1` 29 个原生插件和定制 libmpv 校验通过。
+- 新候选 `dist/integration/compat-startup-frame-ready-20261208/PiliExo_android26.12.7.1_candidate_compat-startup-frame-ready_arm64.apk` 为 32,983,786 字节，SHA-256 `ac9037f13e95fa1307b474a5b66426963baee356f708a664369756d1f33d7682`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py` 通过；V2 正式证书 SHA-256 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`；`zipalign -c -P 16 4` 通过；单 arm64；APK 内 `libmpv.so` 14,463,984 字节、SHA-256 `c5ce0f23e9ac4f50f8a4096ab3be5c315e3337663f8f8dfb5c4e320cc6b364b9`，与仓库定制核心一致；无 `assets/media/`。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,983,786 字节，SHA-256 `ac9037f13e95fa1307b474a5b66426963baee356f708a664369756d1f33d7682`，与本机一致；`lastUpdateTime=2026-12-08 20:35:45`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；起播流畅度、是否仍真实丢帧以及色块/爆音表现由用户验收。改动未提交、未推送、未发布。
+
+## 2026-12-08 20:55 1×1 Surface 黑底与 500ms 丢帧屏蔽
+
+- 用户确认截图轮询的根因判断，并要求 1×1 Surface 使用黑色，同时保留 500ms 丢帧屏蔽。已恢复 `PlaybackDropAccounting` 的首帧后 500ms 整段排除和控制器边界采样定时器；首帧前仍只排除五帧，后端原始计数继续保留。
+- 1×1 阶段改为三层黑底：播放器打开时显式设置 mpv `background-color=#000000`；`SimpleVideo` 的 1×1 回退填充固定为 `Colors.black`，不再使用调用方的透明/主题色；首帧黑罩继续保留到 `video-out-params` 为真实尺寸后两帧。
+- 首帧遮罩仍不截图，继续查询 `vo-configured` 与 `video-out-params/w/h`；截图轮询没有重新引入。`androidAttachSurfaceAfterVideoParameters` 仍为 `false`。
+- 回归：起播/长按/洞察定向 47/47 通过；Flutter 3.47.9 全量 384/384 通过；统计、遮罩与测试定向 analyze 无问题；`controller.dart` 仅 4 条既有 info。`verify_android_plugins.ps1` 29 个原生插件和定制 libmpv 校验通过。
+- 新候选 `dist/integration/compat-startup-black-mask-20261208/PiliExo_android26.12.7.1_candidate_compat-startup-black-mask_arm64.apk` 为 32,994,465 字节，SHA-256 `2fbe8081cbca4e8d06d2c0b782431ff2e6352d9f54538fbc6cb56749145f27f2`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py` 通过；V2 正式证书 SHA-256 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`；`zipalign -c -P 16 4` 通过；单 arm64；APK 内 `libmpv.so` 14,463,984 字节、SHA-256 `c5ce0f23e9ac4f50f8a4096ab3be5c315e3337663f8f8dfb5c4e320cc6b364b9`；无 `assets/media/`。
+- 安装：构建期间无线端点曾掉线，恢复后以 transport 9 覆盖安装成功。设备端 `base.apk` 32,994,465 字节，SHA-256 `2fbe8081cbca4e8d06d2c0b782431ff2e6352d9f54538fbc6cb56749145f27f2`，与本机一致；`lastUpdateTime=2026-12-08 20:59:04`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；黑底、500ms 屏蔽、起播流畅度与残留丢帧由用户验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-08 21:13 原生直播首帧黑罩
+
+- 用户反馈直播的 1×1 黑底没有生效。复查确认直播原生输出走 `nativeMpv.buildView()` 的 PlatformView，不经过兼容播放器的 `SimpleVideo`，前一版的 `fill` 和 `background-color` 覆盖不到这条链路。
+- 新增 `StartupBlackCover`：在 `_videoWidget` 的 `videoChild` 外层按 `plPlayerController.isLive && waitingForLiveVideoFrame.value` 显示不透明黑色 `ColoredBox`。该值在直播打开前为 true，首帧到达后置 false，黑罩随 `Obx` 自动撤下；黑罩 `IgnorePointer`，不挡住播放器手势。
+- 新增直播黑罩回归 1 项，验证首帧未就绪时覆盖、就绪后彻底撤下。Flutter 3.47.9 全量测试 385/385 通过；定向 analyze 无问题。
+- 新候选 `dist/integration/compat-live-black-20261208/PiliExo_android26.12.7.1_candidate_compat-live-black_arm64.apk` 为 32,994,317 字节，SHA-256 `53b450270371850a8e0fa5823b262554e09d25de4effb41b6bb224ccfa64c202`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py` 通过；V2 正式证书 SHA-256 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`；`zipalign -c -P 16 4` 通过；单 arm64；APK 内 `libmpv.so` SHA-256 `c5ce0f23e9ac4f50f8a4096ab3be5c315e3337663f8f8dfb5c4e320cc6b364b9`；无 `assets/media/`。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,994,317 字节，SHA-256 `53b450270371850a8e0fa5823b262554e09d25de4effb41b6bb224ccfa64c202`，与本机一致；`lastUpdateTime=2026-12-08 21:13:07`，`firstInstallTime` 保持。安装后未启动应用或操作界面；直播起播黑底由用户验收。改动未提交、未推送、未发布。
+
+## 2026-12-08 21:45 1×1 纹理原生黑帧修复
+
+- 用户否决 21:13 的多层黑罩：仍有覆盖播放器的大色块，且点播起播会因撤罩闪一下。复查确认上一轮“直播走原生 PlatformView”的判断错误；直播使用普通 `NetworkSource`，`mpvHdrActive=false`，和点播共用 media-kit `SimpleVideo` 纹理。
+- 根因：`androidAttachSurfaceAfterVideoParameters=false` 会先把 mpv 挂到默认 1×1 `SurfaceTexture`。真实参数到达时 Flutter 的 `rect` 先变为真实尺寸，而纹理仍是上一张 1×1 纯色帧，单像素被拉伸成整屏色块。遮罩只是掩盖这段时序，撤罩时仍会露底。
+- 修复：新增仓库内本地包 `packages/media_kit_video`，根 `pubspec.yaml` 改为 path override。`VideoOutput.java` 在创建 `Surface` 后、把 `wid` 交给 mpv 前，先把 1×1 纹理清成不透明黑色并提交一帧；新增 `surfaceWidth`/`surfaceHeight`/`frameDeliveryEnabled`，真实尺寸前帧回调和首帧通知都被拦截，真实尺寸到达后才放行 mpv 新帧。播放中不再用 `lockCanvas` 与 mpv 的 GL 输出抢同一个 Surface。
+- 上层撤回：删除 `StartupBlackCover`、其测试、强制 `SimpleVideo.fill: Colors.black`、mpv `background-color` extras，以及 `FirstFrameCover` 内的尺寸轮询/两帧等待。`FirstFrameCover` 恢复为原始单一 future 逻辑，只保留音频淡入所需的 `onReveal`。`androidAttachSurfaceAfterVideoParameters` 仍为 `false`；起播 500ms 丢帧屏蔽继续保留。
+- 验证：播放器改动定向 analyze No issues；`fixed_video_viewport_test.dart` 4/4；Flutter 3.47.9 全量 383/383 通过（减少的 2 项是删除的旧遮罩测试）。`verify_android_plugins.ps1` 通过 29 个原生插件和定制 libmpv 校验。R8 `mapping.txt` 已确认 `VideoOutput.onFrameAvailable`、`frameDeliveryEnabled`、`surfaceWidth`、`surfaceHeight`、`clearSurfaceToBlack`、`createSurface` 进入 APK。
+- 候选 `dist/integration/real-surface-color-fix-20261208/PiliExo_android26.12.7.1_candidate_real-surface-color-fix_arm64.apk` 为 32,990,489 字节，SHA-256 `87ef1e152d74f0148d8935a77080d3e9fb435db0966a13e2e1eb16248e4f0695`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py` 通过；V2 正式证书 SHA-256 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`；`zipalign -c -P 16 4` 通过；单 arm64；APK 内 `libmpv.so` 14,463,984 字节，SHA-256 `c5ce0f23e9ac4f50f8a4096ab3be5c315e3337663f8f8dfb5c4e320cc6b364b9`；无 `assets/media/`。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,990,489 字节，SHA-256 `87ef1e152d74f0148d8935a77080d3e9fb435db0966a13e2e1eb16248e4f0695`，与本机一致；`lastUpdateTime=2026-12-08 21:39:42`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；点播和直播起播观感由用户验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-08 21:49 r3 修复黑屏；点播通过，直播仍有色块
+
+- 21:36 的 r1 安装后用户反馈始终黑屏、无声、无画面。设备日志确认根因：r1 在 1×1 SurfaceTexture 上直接用 `lockCanvas` 画黑，CPU producer（api=2）一直保持连接；mpv 随后用 GL 接管时报 `BufferQueueProducer ... already connected` 和 `eglCreateWindowSurface ... already connected to another API?`。GL 输出未建立，`video-out-params` 不产生，首帧 future 不完成，直播又保持首帧前静音，所以黑屏无声。
+- r3 改为临时 Surface 画黑后立即 `release()`，再创建 mpv 使用的 Surface。设备日志出现 `eglCreateWindowSurface` 正常启动、`setSurfaceTextureSize 1918×1080 / 1920×1080`、多次 `WaitUntilFirstFrameRenderedNotify`，不再出现 `already connected`。
+- 用户确认 r3 点播起播已修好；直播起播仍有覆盖播放器的大色块。说明临时黑帧对点播足够，但直播在 1×1 等待 CDN/分片期间，mpv 已写入多张 1×1 视频帧，真实尺寸放行时仍可能采到旧帧。
+
+## 2026-12-08 21:58 直播切到全新纹理，彻底丢弃 1×1 帧
+
+- r4 不再复用被 1×1 视频帧污染过的纹理。每次加载创建新的 `SurfaceTexture` 与 `Surface`；真实尺寸到达时，Dart 先设置 `vo=null`、`wid=0` 断开旧输出，原生释放旧纹理和 Surface，按真实宽高创建全新纹理并返回新的 `id`/`wid`，Dart 同步更新 `VideoController.id` 和 `_wid`，再设置 `android-surface-size`、`wid`、`vo=gpu`。
+- 1×1 阶段的视频帧全部留在被释放的旧纹理里，无法进入 Flutter 可见纹理；不再使用 `lockCanvas` 临时黑帧，因此也不会再出现 CPU producer 抢占 GL。`androidAttachSurfaceAfterVideoParameters` 仍为 `false`，首帧 future、音频淡入和起播 500ms 丢帧屏蔽保留。
+- 验证：Flutter 3.47.9 全量 383/383 通过；`media_kit_video` 包定向 analyze 无 error（仅该 vendored 包原有文档类 warning/info）；`verify_android_plugins.ps1` 29 个原生插件和定制 libmpv 校验通过。
+- 候选 `dist/integration/real-surface-color-fix-r4-20261208/PiliExo_android26.12.7.1_candidate_real-surface-color-fix-r4_arm64.apk` 为 32,990,671 字节，SHA-256 `6ef1e6d48c2c637b357737a2e0209619df6a2c3325d3089536dfc0ab21498d75`；AOT 提交 `5ef75b4ce`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py` 通过；V2 正式证书 `b96dcddf...`；`zipalign -c -P 16 4` 通过；单 arm64；APK 内 `libmpv.so` SHA-256 `c5ce0f23...b364b9`；无 `assets/media/`。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,990,671 字节，SHA-256 `6ef1e6d48c2c637b357737a2e0209619df6a2c3325d3089536dfc0ab21498d75`，与本机一致；`lastUpdateTime=2026-12-08 21:57:53`，`firstInstallTime` 保持。安装后未启动应用；直播色块和点播回归由用户验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-08 22:55 直播横屏首帧遮罩透明根因与 r8
+
+- 用户确认 r7 单纹理门控后直播起播仍出现整屏色块。复查调用链：直播横屏 `_buildBodyH` 给 `PLVideoPlayer` 传 `fill: Colors.transparent`，而 `FirstFrameCover` 直接把同一个 `fill` 当遮罩颜色，遮罩实际完全透明。`androidAttachSurfaceAfterVideoParameters=false` 下 mpv 先写入的 1×1 视频帧因此从未被盖住，颜色来自该单像素帧；此前围绕原生黑帧、换纹理和多层黑罩的改动都绕在显示层外围，没有命中透明遮罩这个入口。
+- `FirstFrameCover` 现在对任何不透明度不足的颜色统一使用不透明黑色；`fill` 继续只决定视频背景，不再兼任首帧遮罩色。首帧 future 仍由 r7 的原生真实尺寸门控放行，`androidAttachSurfaceAfterVideoParameters` 保持 `false`。`controller.dart` 中“1×1 阶段固定黑色”的旧注释已删去，避免继续描述不存在的实现。
+- 验证：`fixed_video_viewport_test.dart` 5/5（新增“视频底色透明时首帧遮挡仍为黑色”）；Flutter 3.47.9 全量 384/384；定向 analyze No issues；`verify_android_plugins.ps1` 29 个原生插件和定制 libmpv 通过。
+- 候选 `dist/integration/real-surface-color-fix-r8-20261208/PiliExo_android26.12.7.1_candidate_real-surface-color-fix-r8_arm64.apk` 为 32,990,101 字节，SHA-256 `8f64dc1cfe4311b3d39de0ddcb01ea375ed8c16ee39a4eb461fa37d26a917304`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py` 通过；V2 正式证书 SHA-256 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`；`zipalign -c -P 16 4` 通过；单 arm64；APK 内 `libmpv.so` 14,463,984 字节，SHA-256 `c5ce0f23e9ac4f50f8a4096ab3be5c315e3337663f8f8dfb5c4e320cc6b364b9`；无 `assets/media/`。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,990,101 字节，SHA-256 `8f64dc1cfe4311b3d39de0ddcb01ea375ed8c16ee39a4eb461fa37d26a917304`，与本机一致；`lastUpdateTime=2026-12-08 22:53:30`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；直播横屏色块和点播回归由用户验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-08 23:20 直播首帧遮罩延迟撤除与 r9
+
+- 用户要求直播色块继续用遮罩掩盖，并在首帧出现后再多保留几毫秒，避免撤罩瞬间闪烁。保留 r8 的透明色转纯黑修复，另加两层时序保护：`VideoOutput.setSurfaceTextureSize` 后先关闭帧交付 50 ms，排空尺寸切换前的旧 1×1 回调，再放行新帧并丢弃 1 帧；直播的 `FirstFrameCover` 在首帧 future 完成后再保留 50 ms 才撤罩。
+- 遮罩撤除和 `FirstFrameCover.onReveal` 使用同一个延迟点，兼容播放器的音频淡入不会早于撤罩；直播音轨仍由原有的首帧门控恢复。`androidAttachSurfaceAfterVideoParameters` 仍为 `false`，点播不额外增加撤罩延迟。
+- 验证：`fixed_video_viewport_test.dart` 6/6（新增首帧后延迟撤罩回归）；Flutter 3.47.9 全量 385/385；定向 analyze No issues；`verify_android_plugins.ps1` 29 个原生插件和定制 libmpv 通过。
+- 候选 `dist/integration/real-surface-color-fix-r9-20261208/PiliExo_android26.12.7.1_candidate_real-surface-color-fix-r9_arm64.apk` 为 32,990,712 字节，SHA-256 `5591dd2f8e57efc5a9841b1c090f49eae34fbd2be3d062839070f01cf3493bd7`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py` 通过；V2 正式证书 SHA-256 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`；`zipalign -c -P 16 4` 通过；单 arm64；APK 内 `libmpv.so` 14,463,984 字节，SHA-256 `c5ce0f23e9ac4f50f8a4096ab3be5c315e3337663f8f8dfb5c4e320cc6b364b9`；无 `assets/media/`。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,990,712 字节，SHA-256 `5591dd2f8e57efc5a9841b1c090f49eae34fbd2be3d062839070f01cf3493bd7`，与本机一致；`lastUpdateTime=2026-12-08 23:19:55`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；直播色块与撤罩闪烁由用户验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-08 23:35 直播自动重载根因与 r10
+
+- 用户反馈直播仍有二次加载。现有 logcat 显示同一进程在 23:21:33–42 连续执行 4 轮 `VideoOutputManager.create/createSurface/setSurfaceTextureSize`，其中 34.037 已收到首帧的纹理在 34.098 就被 dispose，61 ms 后重新 create；这不是 loading 指示重绘，而是播放器被后台自动重建。
+- 根因有两条：`initLiveUrl` 在 FLV 多 CDN 时设置了 2 秒无首帧就切节点的计时器；`_startListeners` 的 `stream.error` 在 `ffurl_read`/打开失败后延迟 3 秒调用 `refreshPlayer()`，只校验播放器与 dataSource 身份，不校验首帧是否已到或是否已经正常播放。两者都会走 `playerInit`，而直播的 `waitForLiveFrame` 分支会主动 dispose 当前 mpv，导致“刚出首帧又被旧错误重试杀掉”的循环。
+- 修复：移除 FLV 2 秒 CDN 自动切换、`cdnFallbackRound` 和相关计时器；直播错误流只记录，不再自动 `refreshPlayer()`。保留加载图标点击手动刷新，也保留 HLS 起播前的并发 CDN 清单探测。`androidAttachSurfaceAfterVideoParameters` 仍为 `false`。
+- 回归：`live_room_startup_test.dart` 2/2，新增“直播多 CDN 起播后 2.2 秒内不再重建播放器”；Flutter 3.47.9 全量 386/386；定向 analyze No issues；`verify_android_plugins.ps1` 29 个原生插件和定制 libmpv 通过。
+- 候选 `dist/integration/real-surface-color-fix-r10-20261208/PiliExo_android26.12.7.1_candidate_real-surface-color-fix-r10_arm64.apk` 为 32,990,569 字节，SHA-256 `dc611d31c93313acf1291fd9781166a3b3848c58903450253959c711e1c3b0bc`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py` 通过；V2 正式证书 SHA-256 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`；`zipalign -c -P 16 4` 通过；单 arm64；APK 内 `libmpv.so` SHA-256 `c5ce0f23e9ac4f50f8a4096ab3be5c315e3337663f8f8dfb5c4e320cc6b364b9`；无 `assets/media/`。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,990,569 字节，SHA-256 `dc611d31c93313acf1291fd9781166a3b3848c58903450253959c711e1c3b0bc`，与本机一致；`lastUpdateTime=2026-12-08 23:33:39`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；二次加载是否消失由用户验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-08 23:42 点播首帧遮罩与直播同策略 r11
+
+- 用户确认 r10 直播只加载一次后，要求点播起播也采用同样的遮罩处理。`PLVideoPlayer` 的 `FirstFrameCover` 不再区分直播/点播，统一在真实首帧 future 完成后再保留 50 ms 才撤罩；`onReveal` 和兼容播放器音频淡入仍在同一延迟点执行。
+- 原生 `VideoOutput` 在真实尺寸切换后静默 50 ms、放行后丢弃 1 帧的门控继续覆盖点播和直播。`androidAttachSurfaceAfterVideoParameters` 仍为 `false`；直播自动 CDN 切换与错误自动重载继续保持移除状态。
+- 验证：播放器定向 analyze No issues；Flutter 3.47.9 全量 386/386；`verify_android_plugins.ps1` 29 个原生插件和定制 libmpv 通过。
+- 候选 `dist/integration/real-surface-color-fix-r11-20261208/PiliExo_android26.12.7.1_candidate_real-surface-color-fix-r11_arm64.apk` 为 32,990,311 字节，SHA-256 `952131f21054aab29172f66b528ad6f20e9e74efaed57a1081ab1f10fb132caa`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py` 通过；V2 正式证书 SHA-256 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`；`zipalign -c -P 16 4` 通过；单 arm64；APK 内 `libmpv.so` 14,463,984 字节，SHA-256 `c5ce0f23e9ac4f50f8a4096ab3be5c315e3337663f8f8dfb5c4e320cc6b364b9`；无 `assets/media/`。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,990,311 字节，SHA-256 `952131f21054aab29172f66b528ad6f20e9e74efaed57a1081ab1f10fb132caa`，与本机一致；`lastUpdateTime=2026-12-08 23:41:14`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；点播起播观感由用户验收，不记为真机功能通过。
+- 后续直播重试方案：不再在健康播放后按定时器重建播放器。优先在起播前对 HLS/FLV 候选做短预算探测；确需重试时只允许“首次开播前、未出首帧、单次”的受控重试，并用播放器身份与首帧状态双重校验，出首帧即取消。
+
+## 2026-12-08 23:56 直播错误恢复原有处理并构建 r12
+
+- 用户要求遇到直播错误时，按未改直播逻辑前的处理方式执行。复查 `stream.error` 后，`ffurl_read`/打开 https 失败仍会在 3 秒后调用 `refreshPlayer()`，并保留播放器与 dataSource 身份校验；此前新增的失败 toast 和额外计时器不再存在。FLV 多 CDN 的 2 秒自动切节点保持移除，避免健康出帧后又被后台自动重建。
+- r11 的起播显示策略保持不变：`FirstFrameCover` 对透明背景使用纯黑遮罩，点播和直播都在真实首帧 future 完成后再保留 50 ms 撤罩；原生 `VideoOutput` 的尺寸切换静默窗口覆盖两条兼容播放路径，`androidAttachSurfaceAfterVideoParameters` 仍为 `false`。
+- 验证：格式化 6 个文件 0 changed；定向 `flutter analyze` No issues；直播启动与首帧遮罩定向 8/8；Flutter 3.47.9 全量 386/386；构建前 `verify_android_plugins.ps1` 通过 29 个原生插件和定制 `libmpv` 校验。
+- 候选 `dist/integration/real-surface-color-fix-r12-20261208/PiliExo_android26.12.7.1_candidate_real-surface-color-fix-r12_arm64.apk` 为 32,990,201 字节，SHA-256 `0690be665e260f4fcae2d11f51e111f89678440fed741dec9dcc8249bb6059d2`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py` 通过；V2 正式证书 SHA-256 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`；`zipalign -c -P 16 4` 通过；单 arm64；APK 内 `libmpv.so` 14,463,984 字节，SHA-256 `c5ce0f23e9ac4f50f8a4096ab3be5c315e3337663f8f8dfb5c4e320cc6b364b9`；无 `assets/media/`。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,990,201 字节，SHA-256 `0690be665e260f4fcae2d11f51e111f89678440fed741dec9dcc8249bb6059d2`，与本机一致；`lastUpdateTime=2026-12-08 23:55:50`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；直播错误处理、起播色块和撤罩观感由用户验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-09 00:13 起播等待首帧后再启动播放
+
+- 用户反馈起播会吞掉开头几个字。根因是自动播放先于真实首帧启动：首帧到达前播放器已静音运行，首帧后的音量恢复和淡入又覆盖了开头音频。仅把遮罩或音频恢复提前不能解决播放时钟已经前进的问题。
+- 新增 `StartupAutoplayGate`：自动起播先保持播放器暂停，等待 `VideoController.waitUntilFirstFrameRendered`，再完成音频准备，最后才调用 `play()`。直播继续等待现有首帧合成与音频恢复流程完成；点播兼容路径先在暂停状态完成音量淡入；首帧前用户暂停、切源、播放器替换或旧回调失效都会阻止后续自动播放。音频准备异常仍放行播放，避免永久卡在起播门。
+- 回归：新增门控 5/5（首帧前不播放、首帧后先准备音频再播、用户暂停、切源取消、音频准备失败仍播放）；直播启动/首帧遮罩定向 16/16；Flutter 3.47.9 全量 391/391；定向 analyze No issues；构建前 `verify_android_plugins.ps1` 通过 29 个原生插件和定制 `libmpv` 校验。
+- 候选 `dist/integration/startup-audio-preserve-r1-20261209/PiliExo_android26.12.7.1_candidate_startup-audio-preserve-r1_arm64.apk` 为 32,994,320 字节，SHA-256 `0ddc7c23edaf7e5cecc4ab28c5d93766e288775344f45c4fed5935594dfa3e46`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py` 通过；V2 正式证书 SHA-256 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`；`zipalign -c -P 16 4` 通过；单 arm64；APK 内 `libmpv.so` 14,463,984 字节，SHA-256 `c5ce0f23e9ac4f50f8a4096ab3be5c315e3337663f8f8dfb5c4e320cc6b364b9`；无 `assets/media/`。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,994,320 字节，SHA-256 `0ddc7c23edaf7e5cecc4ab28c5d93766e288775344f45c4fed5935594dfa3e46`，与本机一致；`lastUpdateTime=2026-12-09 00:12:45`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；点播和直播起播是否保留开头语音由用户验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-09 10:00 撤销暂停等首帧门控，恢复主线起播
+
+- 用户核验 00:12 候选后发现点播会卡在暂停。根因是 `StartupAutoplayGate` 要求播放器在暂停状态等到 `VideoController.waitUntilFirstFrameRendered`，但暂停状态不保证继续产出该首帧回调，门控因此可能永远不放行。该门控同时覆盖直播，存在同样的卡死风险。
+- 已完整删除 `StartupAutoplayGate`、对应测试、直播首帧音频等待 Future 和所有起播门控字段；点播与直播自动起播均恢复到 r12 的主线路径：媒体打开后立即 `play()`，直播继续使用原有“首帧到达并合成后恢复音频”流程，不改变首帧遮罩与错误处理。
+- 验证：直播启动/首帧遮罩定向 11/11；Flutter 3.47.9 全量 386/386；定向 analyze No issues；构建前 `verify_android_plugins.ps1` 通过 29 个原生插件和定制 `libmpv` 校验。
+- r3 候选与 r12 为同一二进制：`dist/integration/startup-audio-preserve-r3-20261209/PiliExo_android26.12.7.1_candidate_startup-audio-preserve-r3_arm64.apk`，32,990,201 字节，SHA-256 `0690be665e260f4fcae2d11f51e111f89678440fed741dec9dcc8249bb6059d2`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py`、V2 正式证书、`zipalign -c -P 16 4`、单 arm64、APK 内定制 `libmpv.so` 哈希和“无 `assets/media/`”均通过。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,990,201 字节，SHA-256 与本机一致；`lastUpdateTime=2026-12-09 10:00:11`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；点播不再卡暂停、直播起播由用户验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-09 10:15 点播音频与首帧遮罩解耦
+
+- 对照 `v26.12.7.1`：正式版点播打开媒体时不使用文件局部静音，也不在首帧后恢复音量。当前版本的 `mute=yes + volume=0 + 首帧后 96 ms 淡入` 是在 `androidAttachSurfaceAfterVideoParameters=false` 之后为压起播爆音加入的，音频时间线可能在静音期间已经前进，因此首帧越慢，吞掉的开头声音越长。
+- 点播改为不在首帧前静音，也不等待首帧才恢复声音。真正调用 `play()` 前先把音量设为 0 并提前取得音频焦点，播放开始后用 4 步、每步 3 ms 的短坡起恢复到目标音量，只压硬件起播瞬态，不覆盖首帧等待期。直播首帧静音和音频恢复路径未改。
+- 画面侧保持黑罩、透明底色转纯黑、真实尺寸后 50 ms 静默与延迟撤罩，不依赖音频回调；点播和直播不露 1×1 色块或撤罩闪烁。`FirstFrameCover.onReveal` 与点播音频恢复已解除绑定。
+- 验证：定向 11/11；Flutter 3.47.9 全量 386/386；定向 analyze No issues；构建前 `verify_android_plugins.ps1` 通过 29 个原生插件和定制 `libmpv` 校验。
+- 候选 `dist/integration/vod-audio-startup-r1-20261209/PiliExo_android26.12.7.1_candidate_vod-audio-startup-r1_arm64.apk` 为 32,986,610 字节，SHA-256 `132ae041b1bdd65b5bf8fe5e8ae7b4eea7054c53459bfc89619dc9221079f6a0`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py`、V2 正式证书、`zipalign -c -P 16 4`、单 arm64、APK 内定制 `libmpv.so` 哈希和“无 `assets/media/`”均通过。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,986,610 字节，SHA-256 与本机一致；`lastUpdateTime=2026-12-09 10:15:35`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；开头语音完整性、起播爆音和色块/闪烁由用户验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-09 10:44 点播起播音量改为置零后 10 ms 直恢复
+
+- 用户核验 r1 后反馈开头语音仍不完整。点播起播改为：新建兼容播放器时先把音量置 0 并提前取得音频焦点；`play()` 后等待 10 ms，直接恢复目标音量，不再做分步坡起。
+- 直播首帧静音、首帧合成后音频恢复和 `_fadeInMpvAudio` 路径未改；画面侧黑罩、纯黑遮罩、真实尺寸后 50 ms 静默和延迟撤罩保持不变。
+- 验证：定向 11/11；Flutter 3.47.9 全量 386/386；定向 analyze No issues；29 个原生插件和定制 `libmpv` 校验通过。
+- 候选 `dist/integration/vod-audio-startup-r3-20261209/PiliExo_android26.12.7.1_candidate_vod-audio-startup-r3_arm64.apk` 为 32,986,784 字节，SHA-256 `0dae127b95b53cc48da7d9ae6eafbd22cdb24079541854b84d0e5699c2a7b701`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py`、V2 正式证书、`zipalign -c -P 16 4`、单 arm64、APK 内定制 `libmpv.so` 哈希和“无 `assets/media/`”均通过。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,986,784 字节，SHA-256 与本机一致；`lastUpdateTime=2026-12-09 10:44:33`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；开头语音完整性、起播爆音和色块/闪烁由用户验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-09 11:03 点播起播改用缓冲预填并保留音频起点
+
+- 用户反馈直接说话的视频仍有爆音或吞掉半个字。复查确认先置 0 再用固定 10 ms 计时器恢复无法对齐设备真实出声点；同时 OpenSL ES/AAudio 的 20/50 ms 软件缓冲在解码器和音频线程启动时容易先欠载，`initial-audio-sync=yes` 还可能裁掉音频起点。
+- 点播不再做音量置 0、计时恢复或坡起。Android 点播将 OpenSL ES/AAudio 的 mpv 软件缓冲统一提高到 100 ms，保留驱动侧低延迟参数，并设置 `initial-audio-sync=no` 保留开头样本；AudioTrack 仍为 100 ms。直播继续使用原有 20/50 ms 缓冲和初始音频同步。
+- 验证：定向 analyze No issues；音频选项、直播启动和首帧遮罩定向 17/17；Flutter 3.47.9 全量 387/387；29 个原生插件和定制 `libmpv` 校验通过。
+- 候选 `dist/integration/vod-audio-startup-r4-20261209/PiliExo_android26.12.7.1_candidate_vod-audio-startup-r4_arm64.apk` 为 32,987,272 字节，SHA-256 `7ea73af1ca15344fbbe07a619de6db0c31539a32725aeecf69032babec4ac720`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py`、V2 正式证书、`zipalign -c -P 16 4`、单 arm64、APK 内定制 `libmpv.so` 哈希和“无 `assets/media/`”均通过。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,987,272 字节，SHA-256 与本机一致；`lastUpdateTime=2026-12-09 11:03:16`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装后未启动应用、未操作界面；直接说话视频的开头完整性、爆音和起播观感由用户验收，不记为真机功能通过。改动未提交、未推送、未发布。
+
+## 2026-12-09 11:15 撤回初始同步改动，点播改用流静音预热
+
+- 用户反馈 r4 效果不佳，并询问 `initial-audio-sync=no` 是否影响蓝牙补偿。mpv 的蓝牙补偿仍由 `audio-delay` 下发，关闭初始同步不会改变补偿数值；但它会取消起播时音视频起点的主动对齐，和负 `audio-delay` 叠加时可能让首段音频更早进入输出，因此已撤回该开关。
+- OpenSL ES/AAudio 的软件缓冲恢复为原有 20/50 ms，避免把固定缓冲增大误当成起播修复。点播改用 mpv 的 `audio-stream-silence=yes` 先以静音打开音频设备，并用 `audio-wait-open=0.10` 等待链路就绪后再送真实音频；不做音量置 0、计时恢复或坡起，蓝牙 `audio-delay` 补偿保持不变。直播不启用这组预热选项。
+- 验证：定向 analyze No issues；音频选项、直播启动和首帧遮罩定向 17/17；Flutter 3.47.9 全量 387/387；29 个原生插件和定制 `libmpv` 校验通过。
+- 候选 `dist/integration/vod-audio-startup-r5-20261209/PiliExo_android26.12.7.1_candidate_vod-audio-startup-r5_arm64.apk` 为 32,986,902 字节，SHA-256 `0ead9b89ab009f3b90b7265019aaaf334d00c0924004e69cfb63e0eba1f868f6`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
+- 静态验收：`verify_release_apk.py`、V2 正式证书、`zipalign -c -P 16 4`、单 arm64、APK 内定制 `libmpv.so` 哈希和“无 `assets/media/`”均通过。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,986,902 字节，SHA-256 与本机一致；`lastUpdateTime=2026-12-09 11:15:33`，`firstInstallTime=2026-09-02 15:19:05` 保持。用户已确认 r5 起播候选可用，点播开头完整性和爆音按用户验收通过记录；蓝牙延迟补偿数值及 `audio-delay` 更新路径未改，蓝牙听感未单独复测。改动未提交、未推送、未发布。

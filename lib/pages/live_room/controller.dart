@@ -30,6 +30,7 @@ import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/live_startup_trace.dart';
 import 'package:PiliPlus/services/logger.dart' show logger;
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/tcp/live.dart';
@@ -43,6 +44,8 @@ import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/extension/rx_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
+import 'package:PiliPlus/utils/live_cdn_probe.dart';
+import 'package:PiliPlus/utils/live_stream_selector.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -112,6 +115,7 @@ class LiveRoomController extends GetxController
   @override
   void onInit() {
     super.onInit();
+    liveStartupTrace('page.init roomId=$roomId');
     Future.wait(
       [queryLiveUrl(autoFullScreenFlag: true), queryLiveInfoH5()],
     ).whenComplete(_initLiveTraceIfNeeded);
@@ -137,18 +141,37 @@ class LiveRoomController extends GetxController
   }
 
   Future<void> queryLiveUrl({bool autoFullScreenFlag = false}) async {
+    final isWiFi = await ConnectivityUtils.isWiFi;
+    _isWiFi = isWiFi;
     currentQn.value ??= .fromCode(
-      await ConnectivityUtils.isWiFi
-          ? Pref.liveQuality
-          : Pref.liveQualityCellular,
+      isWiFi ? Pref.liveQuality : Pref.liveQualityCellular,
     );
+    final queryQn = currentQn.value!.code;
+    final codecLabel = (_isWiFi ? Pref.preferCodecs : Pref.preferCodecsCellular)
+        .map((codec) => codec.name)
+        .join(',');
+    liveStartupTrace(
+      'settings qnWifi=${Pref.liveQuality} '
+      'qnCellular=${Pref.liveQualityCellular} '
+      'protocol=${Pref.liveStreamProtocol} '
+      'codecs=$codecLabel '
+      'sessionOverride=${_liveStreamSessionOverride?.join(',') ?? 'none'} '
+      'liveCdn=${Uri.tryParse(Pref.liveCdnUrl ?? '')?.host ?? 'default'}',
+    );
+    liveStartupTrace('api.begin qn=$queryQn');
+    final apiWatch = Stopwatch()..start();
     final res = await LiveHttp.liveRoomInfo(
       roomId: roomId,
-      qn: currentQn.value!.code,
+      qn: queryQn,
       onlyAudio: plPlayerController.onlyPlayAudio.value,
     );
+    liveStartupTrace('api.reply ${apiWatch.elapsedMilliseconds}ms');
     if (isClosed) return;
     if (res case Success(:final response)) {
+      liveStartupTrace(
+        'api.success liveStatus=${response.liveStatus} '
+        'streams=${response.playurlInfo?.playurl?.stream.length ?? 0}',
+      );
       if (response.liveStatus != 1) {
         _showDialog('当前直播间未开播');
         return;
@@ -176,11 +199,12 @@ class LiveRoomController extends GetxController
       _initStreamIndex();
       await Future.wait([
         if (!isLoaded.value && isMainLogin) _fetchBlockRules(),
-        ?initLiveUrl(
+        initLiveUrl(
           streamIndex: streamIndex,
           formatIndex: formatIndex,
           codecIndex: codecIndex,
           liveUrlIndex: liveUrlIndex,
+          autoCdn: true,
         ),
       ]);
     } else {
@@ -193,58 +217,91 @@ class LiveRoomController extends GetxController
   int formatIndex = 0;
   int codecIndex = 0;
   int liveUrlIndex = 0;
+  bool _isWiFi = true;
+  List<String>? _liveStreamSessionOverride;
 
-  void _initStreamIndex() {
-    final pref = Pref.liveStream;
-    if (pref != null) {
-      try {
-        final String protocolName = pref[0];
-        final String formatName = pref[1];
-        final String codecName = pref[2];
-        for (var (i, s) in stream.indexed) {
-          if (s.protocolName == protocolName) {
-            streamIndex = i;
-            for (var (j, f) in s.format.indexed) {
-              if (f.formatName == formatName) {
-                formatIndex = j;
-                for (var (k, c) in f.codec.indexed) {
-                  if (c.codecName == codecName) {
-                    codecIndex = k;
-                    return;
-                  }
-                }
-              }
-            }
-          }
-        }
-      } catch (_) {}
-    }
+  void setLiveStreamSessionOverride(
+    String protocol,
+    String format,
+    String codec,
+  ) {
+    _liveStreamSessionOverride = [protocol, format, codec];
   }
 
-  Future<void>? initLiveUrl({
+  void _initStreamIndex() {
+    final codecPreference =
+        (_isWiFi ? Pref.preferCodecs : Pref.preferCodecsCellular)
+            .map((codec) => codec.name.toLowerCase())
+            .toList();
+    final override = _liveStreamSessionOverride;
+    final selected = selectLiveStreamIndices(
+      streams: stream,
+      protocolPreference: Pref.liveStreamProtocol,
+      codecPreference: codecPreference,
+      requestedQn: currentQn.value?.code,
+      pairOverride: override == null
+          ? null
+          : (protocol: override[0], format: override[1]),
+      codecOverride: override?[2],
+    );
+    streamIndex = selected.streamIndex;
+    formatIndex = selected.formatIndex;
+    codecIndex = selected.codecIndex;
+  }
+
+  Future<void> initLiveUrl({
     int streamIndex = 0,
     int formatIndex = 0,
     int codecIndex = 0,
     int liveUrlIndex = 0,
-  }) {
+    bool autoCdn = false,
+  }) async {
     this.streamIndex = streamIndex;
     this.formatIndex = formatIndex;
     this.codecIndex = codecIndex;
     this.liveUrlIndex = liveUrlIndex;
 
-    final CodecItem item = stream
-        .getOrFirst(streamIndex)
-        .format
-        .getOrFirst(formatIndex)
-        .codec
-        .getOrFirst(codecIndex);
+    final streamItem = stream.getOrFirst(streamIndex);
+    final formatItem = streamItem.format.getOrFirst(formatIndex);
+    final CodecItem item = formatItem.codec.getOrFirst(codecIndex);
     acceptQnList = item.acceptQn;
     // 以服务端返回的码率为准
     currentQn.value = item.currentQn;
+    final isHls =
+        (streamItem.protocolName ?? '').contains('hls') ||
+        VideoUtils.getLiveCdnUrl(item, index: liveUrlIndex).contains('.m3u8');
+    if (autoCdn && Platform.isAndroid && isHls && item.urlInfo.length > 1) {
+      liveStartupTrace(
+        'cdn.probe.begin preferred=$liveUrlIndex '
+        'candidates=${item.urlInfo.length}',
+      );
+      final selected = await pickFastestLiveCdn(
+        urls: [
+          for (var index = 0; index < item.urlInfo.length; index++)
+            VideoUtils.getLiveCdnUrl(item, index: index),
+        ],
+        preferredIndex: liveUrlIndex,
+        trace: liveStartupTrace,
+      );
+      liveUrlIndex = selected;
+      liveStartupTrace('cdn.probe.pick index=$selected');
+    }
     videoUrl = VideoUtils.getLiveCdnUrl(item, index: liveUrlIndex);
+    liveStartupTrace(
+      'source protocol=${streamItem.protocolName} '
+      'format=${formatItem.formatName} codec=${item.codecName} '
+      'qn=${item.currentQn.code} urlIndex=$liveUrlIndex '
+      'host=${Uri.tryParse(videoUrl!)?.host ?? ''}',
+    );
     // 播放器应在起播前挂载，弹幕屏蔽规则可在后台加载。
     isLoaded.value = true;
-    return playerInit()?.whenComplete(_startSizeSub);
+    liveStartupTrace('player.init.begin');
+    final future = playerInit();
+    if (future == null) return;
+    final watch = Stopwatch()..start();
+    await future;
+    liveStartupTrace('player.init.reply ${watch.elapsedMilliseconds}ms');
+    _startSizeSub();
   }
 
   Future<void> queryLiveInfoH5() async {

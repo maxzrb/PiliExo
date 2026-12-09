@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
-/// 起播和普通切速最多排除五帧，长按松手恢复期单独排除。
+/// 首帧前最多排除五帧，首帧后 500ms 内整段排除，长按松手恢复期单独排除。
 /// 保留后端原始计数，不根据后端计数断言设备故障。
 class PlaybackDropAccounting {
-  static const startupWindowMs = 3000;
+  static const startupMaskMs = 500;
   static const transitionWindowMs = 2000;
   static const transitionAllowanceFrames = 5;
 
@@ -13,6 +13,7 @@ class PlaybackDropAccounting {
   int get excludedDroppedFrames => rawDroppedFrames - droppedFrames;
   bool _startupPending = true;
   bool _longPressRecovery = false;
+  int? _startupMaskUntilMs;
   int? _windowUntilMs;
   int _remainingAllowance = transitionAllowanceFrames;
   int _intervalFrames = 0;
@@ -22,16 +23,21 @@ class PlaybackDropAccounting {
     rawDroppedFrames = droppedFrames = recentDroppedFrames = 0;
     _startupPending = true;
     _longPressRecovery = false;
+    _startupMaskUntilMs = null;
     _windowUntilMs = null;
     _remainingAllowance = transitionAllowanceFrames;
     _intervalFrames = _lastBackendTotal = 0;
   }
 
-  void firstFrame(int nowMs) {
-    if (!_startupPending) return;
+  /// 首次首帧开启 500ms 起播屏蔽；重复快照不会重新开启。
+  bool firstFrame(int nowMs) {
+    if (!_startupPending) return false;
     _startupPending = false;
-    _windowUntilMs = nowMs + startupWindowMs;
-    // 首帧前后的起播共用五帧，首帧事件不能再次补满容差。
+    _startupMaskUntilMs = nowMs + startupMaskMs;
+    // 首帧前的剩余额度到此结清，首帧后改由整段屏蔽接管。
+    _windowUntilMs = null;
+    _remainingAllowance = 0;
+    return true;
   }
 
   void speedTransition(int nowMs, {bool reuseAllowance = false}) {
@@ -69,6 +75,7 @@ class PlaybackDropAccounting {
     rawDroppedFrames += delta;
     if (!isPlaying || isBuffering) {
       _intervalFrames = recentDroppedFrames = 0;
+      _closeExpiredStartupMask(nowMs);
       // 暂停和缓冲不授予新的切速容差，恢复后继续正常计数。
       if (_windowUntilMs != null && nowMs > _windowUntilMs!) {
         _windowUntilMs = null;
@@ -78,6 +85,10 @@ class PlaybackDropAccounting {
     }
     if (_longPressRecovery) {
       delta = 0;
+    } else if (_startupMaskUntilMs != null) {
+      // 首帧后的起播窗口整段排除；边界采样只重建计数基线。
+      delta = 0;
+      _closeExpiredStartupMask(nowMs);
     } else if (_startupPending || _windowUntilMs != null) {
       final excluded = math.min(delta, _remainingAllowance);
       delta -= excluded;
@@ -96,5 +107,10 @@ class PlaybackDropAccounting {
     } else if (delta > 0) {
       recentDroppedFrames = _intervalFrames;
     }
+  }
+
+  void _closeExpiredStartupMask(int nowMs) {
+    final until = _startupMaskUntilMs;
+    if (until != null && nowMs >= until) _startupMaskUntilMs = null;
   }
 }
