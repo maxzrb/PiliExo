@@ -3313,3 +3313,12 @@ be84b8113b0eb8504b204f481bab021ad45a75ef8d0c764f86486469a21982a7  PiliExo_androi
 - 候选 `dist/integration/vod-audio-startup-r5-20261209/PiliExo_android26.12.7.1_candidate_vod-audio-startup-r5_arm64.apk` 为 32,986,902 字节，SHA-256 `0ead9b89ab009f3b90b7265019aaaf334d00c0924004e69cfb63e0eba1f868f6`；AOT 提交 `5ef75b4ce408b4fbcc6d382643eb76408b4ab2a5`，版本 `26.12.7 / 55`。
 - 静态验收：`verify_release_apk.py`、V2 正式证书、`zipalign -c -P 16 4`、单 arm64、APK 内定制 `libmpv.so` 哈希和“无 `assets/media/`”均通过。
 - MEP-AN00 覆盖安装成功，设备端 `base.apk` 32,986,902 字节，SHA-256 与本机一致；`lastUpdateTime=2026-12-09 11:15:33`，`firstInstallTime=2026-09-02 15:19:05` 保持。用户已确认 r5 起播候选可用，点播开头完整性和爆音按用户验收通过记录；蓝牙延迟补偿数值及 `audio-delay` 更新路径未改，蓝牙听感未单独复测。改动未提交、未推送、未发布。
+
+## 2026-12-09 12:13 正式发布 v26.12.9.1
+
+- 用户确认 r5 起播候选可用并授权发布。正式版本为 `v26.12.9.1`，应用 `26.12.9+1`，Android `versionCode=56`；发布源码 `8d8e64c37e9cc59780afc1b1bf7caf6f0dce7fe2`，annotated tag object `25b00e24a8a3bf502d578db475ff593a54720961`，标签未移动。
+- 发布说明覆盖直播画质优先线路、协议/编码选择、HLS-fMP4、最快 CDN 探测、当前房间线路、点播/直播起播色块与闪烁、点播音频预热和蓝牙补偿实时滑块。
+- 验证：Flutter 3.47.9 全量 387/387；作用域 analyze 0 error、0 warning（65 条既有 info）；工具链、README、29 个原生插件和定制 `libmpv` 通过。双 ABI 原证书 V2、16 KB 对齐、版本/ABI/AOT 提交门禁通过。
+- 正式资产：arm64 32,987,052 字节，SHA-256 `42c99e3c017c70a6a7e503dc6068eea212c1516afba705fe218b2044e083790f`；armeabi-v7a 33,050,170 字节，SHA-256 `48412bcb821bdcc914b68e537c35b18b54190841ffa13684bc9bc661b3e62b7d`；`SHA256SUMS.txt` 212 字节，SHA-256 `a57084ae0ece62b612f8135be2c4faf0164552e023aeec667948f96f520427c8`。
+- 最终 arm64 已覆盖安装 MEP-AN00，设备端大小和 SHA-256 与本机一致，`lastUpdateTime=2026-12-09 12:09:09`，`firstInstallTime=2026-09-02 15:19:05` 保持。强制冷启动 `Status ok / COLD / TotalTime 356 ms`，UI dump 49 个节点，检查范围无 FATAL、Unhandled 或 MissingPlugin。
+- GitHub Release <https://github.com/maxzrb/PiliExo/releases/tag/v26.12.9.1> 已公开、非草稿/非预发布且为 Latest，三资产 `state=uploaded`，digest/长度与本地一致。ModelScope `AerithDream/PiliExo/releases/v26.12.9.1/` 三文件 committed、0 failed，完整下载回读长度和 SHA-256 一致。全程本机原证书构建，未使用 GitHub Actions。
