@@ -54,6 +54,7 @@ class HdrMedia3Controller {
   StreamSubscription<HdrMedia3Event>? _nativeSubscription;
   bool _created = false;
   bool _released = false;
+  bool _enableVideoDelay = false;
   HdrNetworkSource? _source;
   String? _subtitleVtt;
   String? _subtitleLanguage;
@@ -88,16 +89,29 @@ class HdrMedia3Controller {
   String get resizeMode => _resizeMode;
   Stream<HdrMedia3Event> get events => _eventController.stream;
 
-  Future<void> initialize() async {
-    if (_created) return;
-    _nativeSubscription = _nativeEvents
-        .where((event) {
-          return event.sessionId == sessionId;
-        })
+  Future<void> initialize({
+    bool enableVideoDelay = false,
+  }) async {
+    if (_created && _enableVideoDelay == enableVideoDelay) {
+      return;
+    }
+    _nativeSubscription ??= _nativeEvents
+        .where((event) => event.sessionId == sessionId)
         .listen(_handleEvent);
+    if (_created) {
+      try {
+        await _invoke('releaseSession');
+      } catch (_) {
+        // 配置切换失败时仍继续创建新会话；旧会话会在 dispose 时再次释放。
+      }
+      _created = false;
+    }
     try {
-      await _invoke('createSession');
+      await _invoke('createSession', {
+        'enableVideoDelay': enableVideoDelay,
+      });
       _created = true;
+      _enableVideoDelay = enableVideoDelay;
     } catch (_) {
       await _nativeSubscription?.cancel();
       _nativeSubscription = null;
@@ -115,7 +129,8 @@ class HdrMedia3Controller {
     String? subtitleLabel,
     bool keepLastFrame = true,
   }) async {
-    await initialize();
+    // 已初始化时沿用当前渲染器配置，不能因重复 load 退回默认配置。
+    await initialize(enableVideoDelay: _enableVideoDelay);
     _source = source;
     _subtitleVtt = subtitleVtt;
     _subtitleLanguage = subtitleLanguage;

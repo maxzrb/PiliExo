@@ -62,7 +62,8 @@ List<SettingsModel> get playSettings => [
           fallback =
               '，无参数时:「${AudioNormalization.getTitleFromConfig(fallback)}」';
         }
-        return '当前:「$audioNormalization」$fallback';
+        return '当前:「$audioNormalization」$fallback'
+            '\n仅 mpv 路线应用；Media3 HDR 不使用此均衡';
       },
       onTap: audioNormalization,
     ),

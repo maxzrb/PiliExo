@@ -81,7 +81,9 @@ mixin AudioNormalizationMixin {
     return {_kNormalizationKey: audioNormalization};
   }
 
-  String? _alimiter;
+  static const _kBoostLabel = 'piliexoVol';
+  bool _boostInstalled = false;
+  double _lastBoostGain = 1.0;
   Player? _volumePlayer;
 
   /// mpv 的 volume 属性是三次方曲线（`gain = (volume / 100) ^ 3`），且这层
@@ -101,39 +103,58 @@ mixin AudioNormalizationMixin {
   /// （见 mpv 手册 --lavfi-complex 一节），两层互不冲突。
   ///
   /// [volume] 为线性倍数，1.0 即 100%
-  Future<void>? setVolumeCapped(Player? player, double volume) {
+  Future<void> setVolumeCapped(Player? player, double volume) async {
     assert(volume >= 0);
-    if (player == null) return null;
+    if (player == null) return;
     if (!identical(_volumePlayer, player)) {
       _volumePlayer = player;
-      _alimiter = null;
+      _boostInstalled = false;
+      _lastBoostGain = 1.0;
     }
-    final boost = _boostAf(volume);
-    if (boost == null) {
-      if (_alimiter != null) {
+    final gain = _boostGain(volume);
+    if (gain == null) {
+      if (_boostInstalled) {
         player.setProperty('af', '');
-        _alimiter = null;
+        _boostInstalled = false;
+        _lastBoostGain = 1.0;
       }
-      return player.setVolume(volume * 100);
-    } else {
-      // 拖动音量时增益连续变化，重建滤镜链开销偏大，
-      // 增益按 0.5dB 取整，值未变化时跳过
-      if (_alimiter != boost) {
-        player.setProperty('af', boost);
-        _alimiter = boost;
-      }
-      return player.setVolume(100);
+      await player.setVolume(volume * 100);
+      return;
     }
+    if (!_boostInstalled) {
+      player.setProperty('af', _boostChain(gain));
+      _boostInstalled = true;
+      _lastBoostGain = gain;
+    } else if (gain != _lastBoostGain) {
+      _lastBoostGain = gain;
+      try {
+        // alimiter 的 level_in 是运行时参数；改增益不重建整条 af 链，
+        // 避免 OpenSL ES 在音量拖动时反复短暂重载音频输出。
+        await player.command([
+          'af-command',
+          _kBoostLabel,
+          'level_in',
+          gain.toStringAsFixed(3),
+        ]);
+      } catch (_) {
+        // 极少数构建不支持 af-command 时，退回重建一次以保持增益正确。
+        player.setProperty('af', _boostChain(gain));
+      }
+    }
+    await player.setVolume(100);
   }
 
-  /// [volume] > 1.0 时返回防削波的增益滤镜串，否则返回 null。
+  static String _boostChain(double gain) =>
+      '@$_kBoostLabel:alimiter=level_in=${gain.toStringAsFixed(3)}'
+      ':level_out=1:limit=1:level=0';
+
+  /// [volume] > 1.0 时返回防削波的线性增益，否则返回 null。
   ///
   /// level=0 关闭 alimiter 的自动电平（不做归一化），limit=1 即 0dBFS。
-  static String? _boostAf(double volume) {
+  static double? _boostGain(double volume) {
     if (volume <= 1.0) return null;
     // mpv 的音量是三次方曲线：gain = v^3
     final db = (60 * math.log(volume) / math.ln10 * 2).round() / 2;
-    final gain = math.pow(10, db / 20).toDouble();
-    return 'alimiter=level_in=${gain.toStringAsFixed(3)}:limit=1:level=0';
+    return math.pow(10, db / 20).toDouble();
   }
 }

@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaCodecList
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -26,6 +27,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
@@ -64,6 +66,8 @@ import java.nio.charset.StandardCharsets
 import java.util.ArrayDeque
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.log10
+import kotlin.math.roundToInt
 
 /** 将 PixelCopy 的 ARGB 颜色整数编码为明确的 RGBA8888 字节，避免平台字节序差异。 */
 internal fun ambientArgbToRgba(colors: IntArray): ByteArray {
@@ -142,7 +146,11 @@ class HdrMedia3Plugin(
                 "createSession" -> {
                     val sessionId = call.argument<String>("sessionId")
                         ?: error("缺少 sessionId")
-                    manager.create(sessionId)
+                    manager.create(
+                        sessionId,
+                        enableVideoDelay =
+                            call.argument<Boolean>("enableVideoDelay") == true,
+                    )
                     result.success(null)
                 }
 
@@ -347,13 +355,25 @@ private class HdrMedia3Manager(
 ) {
     private val sessions = linkedMapOf<String, HdrMedia3Session>()
 
-    fun create(sessionId: String): HdrMedia3Session {
-        return sessions.getOrPut(sessionId) {
-            HdrMedia3Session(context, sessionId, emit)
+    fun create(
+        sessionId: String,
+        enableVideoDelay: Boolean,
+    ): HdrMedia3Session {
+        val existing = sessions[sessionId]
+        if (existing != null && existing.enableVideoDelay == enableVideoDelay) {
+            return existing
         }
+        existing?.release()
+        return HdrMedia3Session(
+            context,
+            sessionId,
+            enableVideoDelay,
+            emit,
+        ).also { sessions[sessionId] = it }
     }
 
-    fun get(sessionId: String): HdrMedia3Session = create(sessionId)
+    fun get(sessionId: String): HdrMedia3Session =
+        sessions[sessionId] ?: error("HDR 会话尚未创建")
 
     fun getSession(call: MethodCall): HdrMedia3Session {
         val sessionId = call.argument<String>("sessionId")
@@ -753,6 +773,7 @@ internal data class HdrMedia3Source(
 private class HdrMedia3Session(
     private val context: Context,
     private val sessionId: String,
+    val enableVideoDelay: Boolean,
     private val emit: (Map<String, Any?>) -> Unit,
 ) : Player.Listener, AnalyticsListener {
     private val handler = Handler(Looper.getMainLooper())
@@ -767,14 +788,19 @@ private class HdrMedia3Session(
         delegate = bandwidthMeter,
         isSamplingEnabled = { bandwidthSamplingGate.enabled },
     )
-    private val volumeBoost = AppVolumeAudioProcessor()
+    private val audioSessionId = Util.generateAudioSessionId(context)
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var loudnessBoostUnavailable = false
     private val player: ExoPlayer = ExoPlayer.Builder(
         context,
-        BluetoothLatencyRenderersFactory(context, volumeBoost)
+        BluetoothLatencyRenderersFactory(context, enableVideoDelay)
             // 先使用设备硬解；设备没有可用 AC-3/E-AC-3 解码器时再使用 FFmpeg 软件解码。
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true),
     ).setBandwidthMeter(gatedBandwidthMeter).build().also { exoPlayer ->
+        if (audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
+            exoPlayer.setAudioSessionId(audioSessionId)
+        }
         exoPlayer.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -1106,9 +1132,46 @@ private class HdrMedia3Session(
 
     fun setVolume(volume: Float) {
         if (released) return
-        val level = volume.coerceIn(0f, 2f)
-        volumeBoost.gain = if (level <= 1f) 1f else level * level * level
-        player.volume = level.coerceAtMost(1f)
+        val level = if (volume.isFinite()) volume.coerceIn(0f, 2f) else 1f
+        player.volume = appVolumePlayerLevel(level)
+        applyLoudnessBoost(level)
+    }
+
+    private fun applyLoudnessBoost(level: Float) {
+        val targetMb = appVolumeBoostMillibels(level)
+        if (targetMb <= 0) {
+            loudnessEnhancer?.let { enhancer ->
+                runCatching { enhancer.setEnabled(false) }
+            }
+            return
+        }
+        if (loudnessBoostUnavailable || audioSessionId == C.AUDIO_SESSION_ID_UNSET) {
+            return
+        }
+        val enhancer = try {
+            loudnessEnhancer ?: LoudnessEnhancer(audioSessionId).also {
+                loudnessEnhancer = it
+            }
+        } catch (error: Throwable) {
+            loudnessBoostUnavailable = true
+            Log.w(
+                "PiliExoMedia3",
+                "loudness boost unavailable: ${error.javaClass.simpleName}: ${error.message}",
+            )
+            return
+        }
+        try {
+            enhancer.setTargetGain(targetMb)
+            enhancer.setEnabled(true)
+        } catch (error: Throwable) {
+            loudnessBoostUnavailable = true
+            runCatching { enhancer.release() }
+            if (loudnessEnhancer === enhancer) loudnessEnhancer = null
+            Log.w(
+                "PiliExoMedia3",
+                "loudness boost failed: ${error.javaClass.simpleName}: ${error.message}",
+            )
+        }
     }
 
     fun setResizeMode(mode: String) {
@@ -1532,8 +1595,13 @@ private class HdrMedia3Session(
                 ActivityInfo.COLOR_MODE_DEFAULT
             }
             hdrWindowModeEnabled = enabled
-        } catch (_: IllegalArgumentException) {
-            // 部分厂商窗口实现不接受颜色模式切换，SurfaceView 仍可独立输出 HDR。
+        } catch (error: Throwable) {
+            // 部分厂商窗口实现会抛出非 IllegalArgumentException 的状态异常；
+            // 色彩模式只是窗口提示，不能因此中断 SurfaceView 的 HDR 建源和播放。
+            Log.w(
+                "PiliExoMedia3",
+                "hdrWindowMode=${enabled} failed=${error.javaClass.simpleName}",
+            )
         }
     }
 
@@ -1938,6 +2006,8 @@ private class HdrMedia3Session(
         released = true
         bandwidthSamplingGate.setPlayWhenReady(false)
         handler.removeCallbacksAndMessages(null)
+        runCatching { loudnessEnhancer?.release() }
+        loudnessEnhancer = null
         if (hdrWindowModeEnabled) setHdrWindowMode(false)
         playerView?.let(::hideSurface)
         playerView = null
@@ -1945,6 +2015,19 @@ private class HdrMedia3Session(
         player.removeAnalyticsListener(this)
         player.release()
     }
+}
+
+/** 与 mpv 的三次方音量曲线保持一致：200% 对应 +18 dB。 */
+internal fun appVolumeBoostMillibels(level: Float): Int {
+    if (!level.isFinite() || level <= 1f) return 0
+    val clamped = level.coerceAtMost(2f)
+    return (6000.0 * log10(clamped.toDouble())).roundToInt()
+}
+
+/** 与 mpv 的三次方音量曲线保持一致，超过 100% 的增益交给响度增强。 */
+internal fun appVolumePlayerLevel(level: Float): Float {
+    val clamped = if (level.isFinite()) level.coerceIn(0f, 2f) else 1f
+    return if (clamped <= 1f) clamped * clamped * clamped else 1f
 }
 
 /** 支持 B站主 URL、备用 URL 和断流续传的 DataSource。 */

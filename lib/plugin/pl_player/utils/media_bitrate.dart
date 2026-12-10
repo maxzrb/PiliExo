@@ -1,5 +1,9 @@
 /// 计算视频轨道与音频轨道的标称总码率。
 abstract final class MediaBitrate {
+  /// 在线 DASH 的声明码率来自服务端清单，优先于容器或解复用器的估算值。
+  static num? preferDeclared(num? declared, num? measured) =>
+      _valid(declared) ?? _valid(measured);
+
   static num? sum(num? videoBitrate, num? audioBitrate) {
     final video = _valid(videoBitrate) ?? 0;
     final audio = _valid(audioBitrate) ?? 0;

@@ -670,6 +670,21 @@ class _LiveRoomPageState extends State<LiveRoomPage>
             final liveUrl =
                 'https://live.bilibili.com/${liveController.roomId}';
             return [
+              if (liveController.isLoaded.value)
+                PopupMenuItem(
+                  onTap: () => showLiveStreamRouteDialog(
+                    context,
+                    liveController,
+                  ),
+                  child: const Row(
+                    spacing: 10,
+                    mainAxisSize: .min,
+                    children: [
+                      Icon(Icons.alt_route, size: 19),
+                      Text('切换路线'),
+                    ],
+                  ),
+                ),
               if (kDebugMode || liveController.isMainLogin)
                 PopupMenuItem(
                   onTap: () => Get.key.currentState!.push(

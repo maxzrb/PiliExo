@@ -35,10 +35,10 @@ void main() {
     expect(defaults['bluetoothLatencyTrimMs'], 0);
   });
 
-  test('默认音频输出依次尝试 OpenSL ES、AudioTrack、AAudio', () {
+  test('默认音频输出依次尝试 AudioTrack、AAudio、OpenSL ES', () {
     expect(
       createDefaultSettingValues()['audioOutput'],
-      'opensles,audiotrack,aaudio',
+      'audiotrack,aaudio,opensles',
     );
   });
 

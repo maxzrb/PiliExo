@@ -1,5 +1,15 @@
 # PiliExo AI 工作状态
 
+- 2026-12-10 14:52 Media3/mpv 响度对齐与 mpv 200% 重载修复（已安装）：Media3 输出到 AudioTrack 属正常实现，mpv 才使用 OpenSL ES/AAudio，两者输出后端不同。响度差的主因是 mpv `volume` 为三次方曲线而 Media3 之前用线性曲线；现在 Media3 的 0–100% 也改为三次方，超过 100% 继续用 `LoudnessEnhancer` 的三次方增益。mpv 的 200% 改为一次性安装带标签的 `alimiter`，拖动音量时用 `af-command` 更新 `level_in`，不再每次 0.5 dB 重建整条 `af` 链；第一次跨入或离开 100% 时仍可能有一次极短链切换。设置页已注明“音量均衡仅 mpv 路线应用，Media3 HDR 不使用”。171/171 Dart 测试、格式与 diff-check、作用域 analyze 0 error / 0 warning（9 条既有 info）通过；全量 Release 构建 178.4 秒成功，候选 32,996,734 字节，SHA-256 `b3ffd40c4d875cbf68e26c547613dc8f5157ecfbd641f9938440dc43f84ebee0`，AOT 含 `af-command` / `piliexoVol` / `level_in`；14:53 覆盖安装 Success。未启动、未抓日志，响度与重载表现待用户核验。未提交、未推送、未发布。
+
+- 2026-12-10 14:26 Media3 HDR 应用内音量 PCM 链移除（候选已安装）：用户确认默认 Media3 HDR 已恢复播放，但开启应用内音量后立即失败回退，证明无条件的自定义 PCM 处理器仍是故障点。现在彻底移除 `AppVolumeAudioProcessor` 和自定义音频 sink，0–100% 直接使用 ExoPlayer 原生音量；超过 100% 改用系统 `LoudnessEnhancer`，沿用 mpv 三次方曲线（200% 为 +18 dB），增强不可用时只影响增益、不影响播放。新增 `MODIFY_AUDIO_SETTINGS` 权限。171/171 Dart 测试、格式与 `git diff --check`、作用域 analyze 0 error / 0 warning（9 条既有 info）通过；Android debug 单测因本机缺 debug Flutter embedding 未运行。Flutter 3.47.9 标准全量 Release 构建 177.3 秒成功，候选 32,996,303 字节，SHA-256 `a1d7842e36029722944e990acafc67e0db85427739c31f3cb9b6d2abad04b891`；`verify_release_apk.py`、V2 正式证书、16 KB 对齐通过，DEX 含 `LoudnessEnhancer` 且不再含 `AppVolumeAudioProcessor`。14:33 覆盖安装成功（输出 Success），未启动、未抓日志，应用内音量尚待用户核验。未提交、未推送、未发布。
+
+- 2026-12-10 12:49 Media3 HDR 渲染器接管回归修复候选（未发布）：你在 10:34 候选上确认洞察码率正常，但 Media3 HDR 路线无法播放、始终回退兼容路线。对照 `v26.11.26.2`（最后确认可用）与 `v26.11.27.1`，原生 HDR 的唯一差异是后者新增了无条件的 `AppVolumeAudioProcessor` 和自定义音频 sink：即使应用内音量关闭，PCM 音频链仍被接管。现在应用内音量关闭时直接走 `DefaultRenderersFactory` 的默认音频 sink，蓝牙补偿关闭时也不替换默认视频渲染器；Dart 将两个真实开关传入原生，原生会话创建成功后才挂平台视图。真实解码/容器错误仍会回退，原始错误码与消息会保留在洞察和回退历史中，不再只剩“已切换”。171/171 定向测试、格式与 `git diff --check` 通过，作用域 analyze 0 error / 0 warning（9 条既有 info）；标准全量 Release 构建成功，候选 32,996,037 字节，SHA-256 `dc7706d7a304009d9c1bcf111bdb6fca996cb68ea398f46f96c5caa1cc5b48d7`。未安装、未真机验收、未发布。
+
+- 2026-12-10 10:35 播放器洞察 HDR 码率兜底修复（未发布）：旧截图里的 393/3 kbps 来自 mpv `demux-bitrate`，旧 HDR 原生路线先展示轨道估算，清单 `bandWidth` 实际被放在后面；媒体消耗带宽也因此回落到 396 kbps。现在 HDR/mpv 的视频与音频码率、媒体消耗兜底统一以 `dataSource` 声明值为先，Media3 `Format.bitrate` / mpv 估算只在声明缺失时使用，HDR Representation 回退和音频切轨同步更新。播放器目录 166/166、作用域 analyze 0 error / 0 warning（9 条既有 info）、`git diff --check` 通过。arm64 候选已用正式底包替换本次 AOT 并原证书重签，`verify_release_apk.py` 通过；已覆盖安装 MEP-AN00、设备哈希一致。你随后确认洞察码率正常，但同一包上 Media3 HDR 始终回退兼容路线，另行处理。工作区未提交、未推送、未发布。
+
+- 2026-12-10 09:35 播放器洞察码率修复（未发布）：Media3 `inputFormat` 的 `Format.bitrate` 会把 DASH 清单中的正确码率覆盖成 300 kbps / 3 kbps；现在统一改为服务端 `bandWidth` 优先，容器/解复用估算只在声明值缺失时兜底，并覆盖 HDR 表示回退与音频切轨。播放器全目录 165/165 测试通过；作用域 analyze 0 error、0 warning（9 条既有 info）。当前 Release 不输出码率字段，ADB 连接间歇断开，尚未装机验收；改动未提交。
+
 - 2026-12-08 13:26 直播协议设置已收口为最终粒度：画质 > 协议 > 编码，6 项协议，自动跟随服务端，显式协议按“同协议其他容器 → 其他协议/未知协议”回退；播放器内手动线路只作用于当前房间。全量 376 项测试通过。r2 候选 `d6398de2…f05175bb` 已覆盖安装 MEP-AN00，设备哈希一致；安装后已启动应用进程，设备随后进入 Doze，观感核验交给用户。
 
 - 2026-12-08 12:39 直播设置已补“直播优先线路（协议 + 编码）”预设，并明确画质优先：原画没有 HEVC 时留在原画用 AVC，不因编码偏好掉到超清。FLV 增加 2 秒无首帧 CDN 回退；一次性 HLS→FLV/AVC 迁移已移除。候选 `6bde791d…428a` 已安装，等待真机核验。
@@ -3322,3 +3332,60 @@ be84b8113b0eb8504b204f481bab021ad45a75ef8d0c764f86486469a21982a7  PiliExo_androi
 - 正式资产：arm64 32,987,052 字节，SHA-256 `42c99e3c017c70a6a7e503dc6068eea212c1516afba705fe218b2044e083790f`；armeabi-v7a 33,050,170 字节，SHA-256 `48412bcb821bdcc914b68e537c35b18b54190841ffa13684bc9bc661b3e62b7d`；`SHA256SUMS.txt` 212 字节，SHA-256 `a57084ae0ece62b612f8135be2c4faf0164552e023aeec667948f96f520427c8`。
 - 最终 arm64 已覆盖安装 MEP-AN00，设备端大小和 SHA-256 与本机一致，`lastUpdateTime=2026-12-09 12:09:09`，`firstInstallTime=2026-09-02 15:19:05` 保持。强制冷启动 `Status ok / COLD / TotalTime 356 ms`，UI dump 49 个节点，检查范围无 FATAL、Unhandled 或 MissingPlugin。
 - GitHub Release <https://github.com/maxzrb/PiliExo/releases/tag/v26.12.9.1> 已公开、非草稿/非预发布且为 Latest，三资产 `state=uploaded`，digest/长度与本地一致。ModelScope `AerithDream/PiliExo/releases/v26.12.9.1/` 三文件 committed、0 failed，完整下载回读长度和 SHA-256 一致。全程本机原证书构建，未使用 GitHub Actions。
+
+## 2026-12-10 09:35 播放器洞察码率统计改为声明值优先
+
+- 用户报告 Android 当前播放实例的视频码率应为 10000 kbps 以上，洞察却显示视频 300 kbps、音频 3 kbps。用户确认现场为 Media3 路线，说明 `Format.bitrate` 不可作为在线 DASH 的可靠展示值。
+- 代码复核确认两条覆盖路径：Media3 `inputFormat` 用 `Format.bitrate` 覆盖 `PlaybackTelemetry`，HDR `loading` 又未预先写入音频声明码率；mpv 普通路线也优先读取 `demux-bitrate`，同样可能被 B 站 fMP4 容器估算带偏。
+- 新增 `MediaBitrate.preferDeclared`。在线源存在 `dataSource.videoBitrate` / `audioBitrate` 时优先展示服务端 DASH `bandWidth`；只有声明值缺失或无效时才使用 Media3 `Format.bitrate`、mpv `demux-bitrate`。HDR 表示回退会更新为该 Representation 的声明值，音频原地切轨也会同步新的声明码率。
+- 验证：`media_bitrate_test.dart` 增加 30 Mbps / 300 kbps 与 192 kbps / 3 kbps 对照；定向 18/18、`test/plugin/pl_player` 全目录 165/165 通过。作用域 analyze 0 error、0 warning，9 条 info 均在未改动的既有文件。`git diff --check` 通过。
+- ADB 日志已取到：进程 `14001` 存活且有 AudioTrack 播放活动，但当前 Release 没有输出 `inputFormat` / `Format.bitrate` 字段，现有 logcat 无法还原旧值；设备连接多次中断。未构建或覆盖安装候选，真机显示值、音频切轨和 HDR 回退验收均未完成。
+- 工作区修改 `controller.dart`、`media_bitrate.dart`、`media_bitrate_test.dart`，另保留用户未跟踪的 `assets/media/`。未提交、未推送、未发布；下一步是在相同时长/相同画质视频上构建 arm64 候选，核对首页洞察与 B 站 playurl `bandWidth` 一致。
+
+## 2026-12-10 10:35 HDR 原生路线码率兜底改为清单声明值优先
+
+- 用户澄清截图来自旧版本，且尚未安装修复包；截图后端明确是 `mpv 原生 HDR`，因此根因不能只按 Media3 解释。旧代码在 mpv 分支先取 `videoTrack.bitrate` / `audioTrack.bitrate`，HDR 数据源已经携带的 `bandWidth` 只在两者为空时兜底；截图中的 393/3 kbps 正是解复用估算，媒体消耗带宽 396 kbps 也来自同一回退和。
+- `controller.dart` 的 HDR/mpv 路线现统一调用 `MediaBitrate.preferDeclared(dataSource.videoBitrate, videoTrack.bitrate)` 与对应音频逻辑，`_currentMediaBitrate` 也先使用声明值再考虑轨道估算。Media3 `inputFormat` / `Format.bitrate` 不再覆盖已有声明码率，HDR Representation 回退与音频原地切轨继续更新新的声明值；冗余的末级回退已清理。
+- `media_bitrate_test.dart` 新增 HDR 截图对应回归：解复用器误报 393/3 kbps 时仍采用声明码率，媒体总带宽为 13.992 Mbps；同时覆盖表示回退选择更低声明值的情况。
+- 验证：Flutter 3.47.9 播放器目录 166/166、作用域 analyze 0 error / 0 warning（9 条既有 info）、`git diff --check` 通过。全量 analyze 仍会被 `tmp/` 中的历史源码副本污染，共 3296 条 tmp 错误，不作为本次结果；`tmp/pilinara-ref` 等未改内容不在本次范围内。
+- 在线 Gradle 构建在后段卡于 HTTPS 依赖下载（SSL 读取无响应），已中止；因本次只有 Dart 变化，沿用正式 `v26.12.9.1` arm64 包作底包，替换本次 stripped AOT 并以原正式证书 V2 重签。候选 `dist/integration/bitrate-hdr-fallback-20261210/PiliExo_android_v26.12.9_candidate_bitrate-hdr_arm64.apk` 为 32,719,867 字节，SHA-256 `061627f777b707fe1342f8e7827f8fce83dc0bff835b3958420b1efb1a0e5da3`；AOT SHA-256 `0f8b2bef3cf85d05f1e7c48c0fd491deb59c82800657e0e9d42e5ba6a6e106ed`，AOT 提交 `ee7e5675398dfc90b5d312900c2f0550ce092a19`，版本 `26.12.9 / 56`。
+- 静态验收：`verify_release_apk.py` 通过；`aapt2` 为 `com.maxzrb.piliexo / 56 / 26.12.9 / arm64-v8a`；V2 正式证书 SHA-256 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`；`zipalign -c -P 16 4` 通过；以正式包为底包，除 AOT 与签名外 680 个条目逐字节一致。
+- MEP-AN00 覆盖安装成功，设备端 `base.apk` SHA-256 与本机一致，`lastUpdateTime=2026-12-10 10:34:01`，`firstInstallTime=2026-09-02 15:19:05` 保持。安装期间 ADB 多次断开，完成后设备转 Doze，未启动应用、未操作界面；真机 HDR 显示值、Media3 表示回退和音频切轨尚未验收。
+- 你随后在 MEP-AN00 确认洞察码率正常；但同一包上 Media3 HDR 路线无法播放、始终回退兼容路线。码率改动只更新遥测，不触碰播放链路；该问题另行定位为 11-27.1 起的音频链接管回归。改动未提交、未推送、未发布。
+
+## 2026-12-10 12:49 Media3 HDR 音频链接管回归修复
+
+- 你在安装 10:34 的码率候选后确认洞察正常，但 Media3 HDR 无法播放并始终回退兼容路线。该包 AOT 提交与工作区一致，不是装错包；码率改动只影响遥测，不触碰播放链路。
+- 时间线对照：`v26.11.26.2` 是最后一次真机确认 Media3 HDR 可用的版本；`v26.11.27.1` 新增 `AppVolumeAudioProcessor`，并在 `BluetoothLatencyRenderersFactory.buildAudioSink` 中无条件 `setAudioProcessors(...)`。即使“应用内音量”关闭，HDR 的 PCM 音频链也由自定义 sink 接管。`HEAD` 仍保留该差异，和故障包一致。
+- 修复：`enableAppVolume` 关闭时 `volumeBoost` 为空，音频 sink 直接调用 `super.buildAudioSink`；`enableVideoDelay` 关闭时视频渲染器直接使用 `DefaultRenderersFactory` 默认实现。只有对应开关真正开启时才创建处理器或延迟渲染器。
+- `HdrMedia3Plugin.createSession` 接收两个配置，配置变化时释放并重建原生会话；`HdrMedia3Controller.initialize` 不再在重复 `load()` 时回退默认配置；`media3HdrActive` 延后到原生会话成功后，避免平台视图抢跑。`setHdrWindowMode` 的失败捕获扩大到 `Throwable`，窗口色彩模式异常不再中断 HDR 建源。
+- 回退没有被关闭：Media3 的真实解码/容器/网络终止错误仍切换到 mpv。`HdrFallbackDiagnostic` 会保留原始错误码，隐藏完整签名 URL，限制长度；回退完成后把失败原因写回兼容路线的洞察和 fallback 历史。因此“回退”是保底，不是掩盖；若仍回退，请复制洞察里的错误码继续定位。
+- 验证：`flutter test --no-pub test/plugin/pl_player test/pages/sponsor_block_playback_test.dart` 171/171；`dart format --set-exit-if-changed` 0 changed；`git diff --check` 通过；作用域 analyze 0 error / 0 warning（9 条既有 info）。Flutter 3.47.9 标准全量 Release arm64 构建成功，`verify_release_apk.py` 通过，AOT 源码提交 `ee7e5675398dfc90b5d312900c2f0550ce092a19`，V2 正式证书 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`，16 KB 对齐通过；DEX 含 `enableAppVolume` / `enableVideoDelay` / `hdrWindowMode`。
+- 候选：`dist/integration/media3-hdr-renderer-fix-20261210/PiliExo_android_v26.12.9_candidate_media3-renderer-fix_arm64.apk`，32,996,037 字节，SHA-256 `dc7706d7a304009d9c1bcf111bdb6fca996cb68ea398f46f96c5caa1cc5b48d7`。该候选已在设备上安装；用户确认默认 Media3 HDR 恢复播放，但开启应用内音量后立即失败回退。默认路径修复有效，剩余问题已另行定位为自定义 PCM 处理链并移除，见 14:26 条目。该候选未提交、未推送、未发布。
+
+## 2026-12-10 14:26 Media3 HDR 应用内音量移除自定义 PCM 链
+
+- 真机结果：默认设置下 Media3 HDR 可正常播放；切换到应用内音量后立刻失败并回退兼容路线。应用内音量开关本身只改变 `setVolume` 调用，因此故障点确定为 Media3 音频 sink 中的 `AppVolumeAudioProcessor`，而不是视频渲染、网络或 HDR surface。
+- 修复：删除 `AppVolumeAudioProcessor` 及其 JUnit 测试；`BluetoothLatencyRenderersFactory` 不再覆盖 `buildAudioSink`，只保留可选视频帧延迟。0–100% 应用内音量改由 `player.volume` 直接控制，不再改变 PCM 链。
+- 超过 100% 的增强改走 `android.media.audiofx.LoudnessEnhancer`，绑定到 HDR 会话自己生成的 audio session ID；目标增益按 mpv 三次方曲线换算，200% 为 1806 mB（约 +18 dB）。构造、设置或启用异常只记录日志并关闭增强，不改变 `player.volume`，因此不会再把播放打回兼容路线。`MODIFY_AUDIO_SETTINGS` 已加入 manifest。
+- 验证：`flutter test --no-pub test/plugin/pl_player test/pages/sponsor_block_playback_test.dart` 171/171；`dart format --set-exit-if-changed` 0 changed；`git diff --check` 通过；作用域 analyze 0 error / 0 warning（9 条既有 info）。Android `testDebugUnitTest` 因本机未缓存 debug Flutter embedding 且离线模式无法解析依赖而中止，`testReleaseUnitTest` 任务在项目中不存在；新增的纯函数增益换算测试因此未实际执行，作为未验证项记录。
+- 构建：Flutter 3.47.9 标准全量 Release arm64 构建 177.3 秒成功。候选 `dist/integration/media3-hdr-app-volume-fix-20261210/PiliExo_android_v26.12.9_candidate_media3-app-volume-fix_arm64.apk`，32,996,303 字节，SHA-256 `a1d7842e36029722944e990acafc67e0db85427739c31f3cb9b6d2abad04b891`；AOT 源码提交 `ee7e5675398dfc90b5d312900c2f0550ce092a19`，V2 正式证书 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`，16 KB 对齐通过；DEX 含 `LoudnessEnhancer`、不再含 `AppVolumeAudioProcessor`，manifest 含 `MODIFY_AUDIO_SETTINGS`。
+- 设备安装：14:33 重新连接后执行 `adb install -r`，输出 `Success`，覆盖安装完成；日志 `tmp/media3-hdr-app-volume-install-20261210/install-retry-2.log`。按用户限制未启动应用、未抓日志、未做设备端哈希或其它 ADB 检查。应用内音量 0–100% 和 200% 增强是否都正常仍待用户核验；未核验前不写成“已修复”。工作区未提交、未推送、未发布。
+
+## 2026-12-10 14:52 Media3/mpv 响度对齐与 mpv 200% 运行时增益
+
+- 真机反馈：默认 Media3 HDR 已能播放；但 Media3 音频输出为 AudioTrack，mpv 为 OpenSL ES/AAudio，这是两条播放器后端本身的设计差异。更实际的问题是同一音量位置 mpv 更轻，以及 mpv 在 100% 以上拖动时会短暂重载。
+- 响度：mpv 的 `volume` 是三次方曲线，Media3 之前用线性 `player.volume`；同一 50% 位置，mpv 约 -18 dB，Media3 约 -6 dB。现在 Media3 的 0–100% 使用 `level^3`，超过 100% 继续把三次方增益交给 `LoudnessEnhancer`；两路到 100% 都是 0 dB，到 200% 都是约 +18 dB。
+- 重载：旧实现每次 0.5 dB 变化都 `setProperty('af', ...)` 重建滤镜链。FFmpeg 9.1 的 `alimiter.level_in` 标记为运行时参数，现改为 `@piliexoVol:alimiter=...` 安装一次，后续用 `af-command piliexoVol level_in <gain>` 动态更新。首次进入或退出 100% 以上时仍可能安装/移除一次链，拖动区间内不再重建。
+- 音量均衡：mpv 的“音量均衡”默认可能使用 dynaudnorm（峰值目标 0.5，约 -6 dB），Media3 HDR 不做这层处理；设置页标题下已注明“仅 mpv 路线应用；Media3 HDR 不使用此均衡”。若两路在 100% 仍有差异，先关闭音量均衡再做对照。
+- 验证：171/171 Dart 测试、格式与 diff-check、作用域 analyze 0 error / 0 warning（9 条既有 info）通过。全量 Release 构建 178.4 秒成功；候选 `dist/integration/media3-hdr-loudness-fix-20261210/PiliExo_android_v26.12.9_candidate_media3-loudness-fix_arm64.apk`，32,996,734 字节，SHA-256 `b3ffd40c4d875cbf68e26c547613dc8f5157ecfbd641f9938440dc43f84ebee0`；AOT 含 `af-command`、`piliexoVol`、`level_in`，正式证书与 16 KB 对齐通过。
+- 14:53 覆盖安装输出 `Success`；按用户限制未启动、未抓日志、未做其它 ADB 检查。三次方响度对齐和 mpv 运行时增益仍需真机听感/拖动核验；未核验前不写成“已修复”。工作区未提交、未推送、未发布。
+
+## 2026-12-10 15:19 直播竖屏补直播流切换路线与 AudioTrack 优先默认
+
+- 用户澄清：缺的是直播竖屏三点菜单里的直播流“切换路线”（协议/容器/编码/CDN），不是音频输出后端。横屏 `LiveHeaderControl` 已有该入口，竖屏 `_buildAppBar` 只有粉丝团、复制、分享和浏览器打开。
+- 将横屏路线底部弹层抽为公开的 `showLiveStreamRouteDialog(context, controller)`，横屏继续复用；竖屏三点菜单在直播数据已加载后新增“切换路线”，选择后与横屏一样保存本次会话覆盖并重载当前直播 URL。
+- 仅按用户确认调整 `AudioOutput.defaultValue` 为 `audiotrack,aaudio,opensles`，未改 `hdrPlaybackRoute`，HDR 默认仍为 `mpv-native`。该默认只影响新安装或尚未保存 `audioOutput` 的用户；已有设备持久化顺序保持不变，可在设置页手动重排。
+- 验证：直播启动、默认设置、蓝牙延迟与播放器目录 184/184；`dart format` 与 `git diff --check` 通过；作用域 `flutter analyze` 无问题。
+- 候选 `dist/integration/live-stream-route-default-20261210/PiliExo_android_v26.12.9_candidate_live-route-audiotrack-default_arm64.apk`，32,996,434 字节，SHA-256 `a7595abf6489a55368c91dc023792c0f2b9b777b45b5bcb27b95d9f667793df5`；AOT 提交 `ee7e5675398dfc90b5d312900c2f0550ce092a19`、版本 `26.12.9 / 56`、V2 正式证书和 16 KB 对齐均通过。
+- 15:19 执行 `adb install -r` 输出 `Success`。按用户限制未启动应用、未抓日志、未做设备端哈希或其它 ADB 检查；竖屏入口与 AudioTrack 优先的实际观感仍待用户核验，不记为真机功能通过。工作区未提交、未推送、未发布。

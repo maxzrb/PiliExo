@@ -327,153 +327,159 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
   }
 
   void _showLiveStreamDialog() {
-    final controller = widget.liveController;
-    showModalBottomSheet(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      constraints: BoxConstraints(
-        maxWidth: math.min(640, MediaQuery.shortestSideOf(context)),
-      ),
-      builder: (context) {
-        final maxChildSize =
-            PlatformUtils.isMobile && !MediaQuery.isPortraitOf(context)
-            ? 1.0
-            : 0.7;
-        return DynDraggableScrollableSheet(
-          minChildSize: 0,
-          maxChildSize: maxChildSize,
-          snap: true,
-          expand: false,
-          snapSizes: [maxChildSize],
-          initialChildSize: maxChildSize,
-          builder: (context, scrollController) {
-            final colorScheme = ColorScheme.of(context);
-            final secondary = colorScheme.secondary;
-            final onSurfaceVariant = colorScheme.onSurfaceVariant;
-            final currStyle = TextStyle(fontSize: 14, color: secondary);
-            return Column(
-              children: [
-                InkWell(
-                  onTap: Get.back,
-                  borderRadius: Style.bottomSheetRadius,
-                  child: SizedBox(
-                    height: 35,
-                    child: Center(
-                      child: Container(
-                        width: 32,
-                        height: 3,
-                        decoration: BoxDecoration(
-                          color: colorScheme.outline,
-                          borderRadius: const .all(.circular(1.5)),
-                        ),
+    showLiveStreamRouteDialog(context, widget.liveController);
+  }
+}
+
+Future<void> showLiveStreamRouteDialog(
+  BuildContext context,
+  LiveRoomController controller,
+) {
+  return showModalBottomSheet<void>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    constraints: BoxConstraints(
+      maxWidth: math.min(640, MediaQuery.shortestSideOf(context)),
+    ),
+    builder: (context) {
+      final maxChildSize =
+          PlatformUtils.isMobile && !MediaQuery.isPortraitOf(context)
+          ? 1.0
+          : 0.7;
+      return DynDraggableScrollableSheet(
+        minChildSize: 0,
+        maxChildSize: maxChildSize,
+        snap: true,
+        expand: false,
+        snapSizes: [maxChildSize],
+        initialChildSize: maxChildSize,
+        builder: (context, scrollController) {
+          final colorScheme = ColorScheme.of(context);
+          final secondary = colorScheme.secondary;
+          final onSurfaceVariant = colorScheme.onSurfaceVariant;
+          final currStyle = TextStyle(fontSize: 14, color: secondary);
+          return Column(
+            children: [
+              InkWell(
+                onTap: Get.back,
+                borderRadius: Style.bottomSheetRadius,
+                child: SizedBox(
+                  height: 35,
+                  child: Center(
+                    child: Container(
+                      width: 32,
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: colorScheme.outline,
+                        borderRadius: const .all(.circular(1.5)),
                       ),
                     ),
                   ),
                 ),
-                Expanded(
-                  child: ListView(
-                    controller: scrollController,
-                    padding: .only(
-                      bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
-                    ),
-                    children: controller.stream.mapIndexed((si, stream) {
-                      final isCurrStream = si == controller.streamIndex;
-                      final streamColor = isCurrStream
-                          ? secondary
-                          : onSurfaceVariant;
-                      return _ExpansionTile(
-                        initiallyExpanded: isCurrStream,
-                        iconColor: streamColor,
-                        collapsedIconColor: streamColor,
-                        title: Text(
-                          stream.protocolName ?? si.toString(),
-                          style: isCurrStream
-                              ? currStyle
-                              : const TextStyle(fontSize: 14),
-                        ),
-                        children: stream.format.mapIndexed((fi, format) {
-                          final isCurrFormat =
-                              isCurrStream && fi == controller.formatIndex;
-                          final formatColor = isCurrFormat
-                              ? secondary
-                              : onSurfaceVariant;
-                          return _ExpansionTile(
-                            initiallyExpanded: isCurrFormat,
-                            iconColor: formatColor,
-                            collapsedIconColor: formatColor,
-                            title: Text(
-                              format.formatName ?? fi.toString(),
-                              style: isCurrFormat
-                                  ? currStyle
-                                  : const TextStyle(fontSize: 14),
-                            ),
-                            children: format.codec.mapIndexed((ci, codec) {
-                              final isCurrCodec =
-                                  isCurrFormat && ci == controller.codecIndex;
-                              final codecColor = isCurrCodec
-                                  ? secondary
-                                  : onSurfaceVariant;
-                              return _ExpansionTile(
-                                initiallyExpanded: isCurrCodec,
-                                iconColor: codecColor,
-                                collapsedIconColor: codecColor,
-                                title: Text(
-                                  '${codec.codecName ?? ci.toString()} (${codec.currentQn.desc})',
-                                  style: isCurrCodec
-                                      ? currStyle
-                                      : const TextStyle(fontSize: 14),
-                                ),
-                                children: codec.urlInfo.mapIndexed((ui, url) {
-                                  final isCurrUrl =
-                                      isCurrCodec &&
-                                      ui == controller.liveUrlIndex;
-                                  return ListTile(
-                                    dense: true,
-                                    title: Text(
-                                      '${url.host}...',
-                                      style: isCurrUrl
-                                          ? const TextStyle(fontSize: 14)
-                                          : TextStyle(
-                                              fontSize: 14,
-                                              color: onSurfaceVariant,
-                                            ),
-                                    ),
-                                    selected: isCurrUrl,
-                                    onTap: isCurrUrl
-                                        ? null
-                                        : () {
-                                            Get.back();
-                                            controller
-                                              ..setLiveStreamSessionOverride(
-                                                stream.protocolName!,
-                                                format.formatName!,
-                                                codec.codecName!,
-                                              )
-                                              ..initLiveUrl(
-                                                streamIndex: si,
-                                                formatIndex: fi,
-                                                codecIndex: ci,
-                                                liveUrlIndex: ui,
-                                              );
-                                          },
-                                  );
-                                }).toList(),
-                              );
-                            }).toList(),
-                          );
-                        }).toList(),
-                      );
-                    }).toList(),
+              ),
+              Expanded(
+                child: ListView(
+                  controller: scrollController,
+                  padding: .only(
+                    bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
                   ),
+                  children: controller.stream.mapIndexed((si, stream) {
+                    final isCurrStream = si == controller.streamIndex;
+                    final streamColor = isCurrStream
+                        ? secondary
+                        : onSurfaceVariant;
+                    return _ExpansionTile(
+                      initiallyExpanded: isCurrStream,
+                      iconColor: streamColor,
+                      collapsedIconColor: streamColor,
+                      title: Text(
+                        stream.protocolName ?? si.toString(),
+                        style: isCurrStream
+                            ? currStyle
+                            : const TextStyle(fontSize: 14),
+                      ),
+                      children: stream.format.mapIndexed((fi, format) {
+                        final isCurrFormat =
+                            isCurrStream && fi == controller.formatIndex;
+                        final formatColor = isCurrFormat
+                            ? secondary
+                            : onSurfaceVariant;
+                        return _ExpansionTile(
+                          initiallyExpanded: isCurrFormat,
+                          iconColor: formatColor,
+                          collapsedIconColor: formatColor,
+                          title: Text(
+                            format.formatName ?? fi.toString(),
+                            style: isCurrFormat
+                                ? currStyle
+                                : const TextStyle(fontSize: 14),
+                          ),
+                          children: format.codec.mapIndexed((ci, codec) {
+                            final isCurrCodec =
+                                isCurrFormat && ci == controller.codecIndex;
+                            final codecColor = isCurrCodec
+                                ? secondary
+                                : onSurfaceVariant;
+                            return _ExpansionTile(
+                              initiallyExpanded: isCurrCodec,
+                              iconColor: codecColor,
+                              collapsedIconColor: codecColor,
+                              title: Text(
+                                '${codec.codecName ?? ci.toString()} (${codec.currentQn.desc})',
+                                style: isCurrCodec
+                                    ? currStyle
+                                    : const TextStyle(fontSize: 14),
+                              ),
+                              children: codec.urlInfo.mapIndexed((ui, url) {
+                                final isCurrUrl =
+                                    isCurrCodec &&
+                                    ui == controller.liveUrlIndex;
+                                return ListTile(
+                                  dense: true,
+                                  title: Text(
+                                    '${url.host}...',
+                                    style: isCurrUrl
+                                        ? const TextStyle(fontSize: 14)
+                                        : TextStyle(
+                                            fontSize: 14,
+                                            color: onSurfaceVariant,
+                                          ),
+                                  ),
+                                  selected: isCurrUrl,
+                                  onTap: isCurrUrl
+                                      ? null
+                                      : () {
+                                          Get.back();
+                                          controller
+                                            ..setLiveStreamSessionOverride(
+                                              stream.protocolName!,
+                                              format.formatName!,
+                                              codec.codecName!,
+                                            )
+                                            ..initLiveUrl(
+                                              streamIndex: si,
+                                              formatIndex: fi,
+                                              codecIndex: ci,
+                                              liveUrlIndex: ui,
+                                            );
+                                        },
+                                );
+                              }).toList(),
+                            );
+                          }).toList(),
+                        );
+                      }).toList(),
+                    );
+                  }).toList(),
                 ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
 }
 
 class _ExpansionTile extends ExpansionTile {

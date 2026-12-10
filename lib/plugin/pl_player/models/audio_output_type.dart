@@ -8,7 +8,7 @@ enum AudioOutput implements EnumWithLabel {
   aaudio('AAudio', 0),
   ;
 
-  static final defaultValue = values.map((e) => e.name).join(',');
+  static const defaultValue = 'audiotrack,aaudio,opensles';
 
   @override
   final String label;

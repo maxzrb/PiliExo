@@ -41,6 +41,7 @@ import 'package:PiliPlus/plugin/pl_player/utils/mpv_audio_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_frame_drop_policy.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/hdr_switch_trace.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/hdr_fallback_diagnostic.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/live_startup_trace.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/live_video_startup.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/media_bitrate.dart';
@@ -313,8 +314,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final source = dataSource;
     final networkSource = source is NetworkSource ? source : null;
     final declaredVideo = onlyPlayAudio.value ? null : networkSource;
-    final videoBitrate = _formatBitrate(videoTrack.bitrate);
-    final audioBitrate = _formatBitrate(audioTrack.bitrate);
+    final videoBitrate = _formatBitrate(
+      MediaBitrate.preferDeclared(dataSource.videoBitrate, videoTrack.bitrate),
+    );
+    final audioBitrate = _formatBitrate(
+      MediaBitrate.preferDeclared(dataSource.audioBitrate, audioTrack.bitrate),
+    );
     final audioChannelLayout =
         <String?>[
           audioParams.hrChannels,
@@ -361,9 +366,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       videoDecoderType:
           _mpvHdrController?.decoderType ??
           (videoParams.hwPixelformat?.isNotEmpty == true ? '硬解' : ''),
-      videoBitrate: videoBitrate.isNotEmpty
-          ? videoBitrate
-          : _formatBitrate(dataSource.videoBitrate),
+      videoBitrate: videoBitrate,
       audioCodec: metrics?.audioCodec ?? audioTrack.codec ?? '',
       audioSampleRate: _formatSampleRate(
         audioParams.sampleRate ?? audioTrack.samplerate,
@@ -373,9 +376,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ),
       audioChannelLayout: audioChannelLayout ?? '',
       audioDecoder: metrics?.audioDecoder ?? audioTrack.decoder ?? '',
-      audioBitrate: audioBitrate.isNotEmpty
-          ? audioBitrate
-          : _formatBitrate(dataSource.audioBitrate),
+      audioBitrate: audioBitrate,
       cdnHost: _mediaHost(dataSource.videoSource),
       cdnUri: dataSource.videoSource,
       bandwidthEstimate: _formatBitrate(_currentMediaBitrate()),
@@ -496,10 +497,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     final state = player.state;
     final fallback = MediaBitrate.sum(
-      _validBitrate(state.track.video.bitrate) ??
-          _validBitrate(dataSource.videoBitrate),
-      _validBitrate(state.track.audio.bitrate) ??
-          _validBitrate(dataSource.audioBitrate),
+      _validBitrate(dataSource.videoBitrate) ??
+          _validBitrate(state.track.video.bitrate),
+      _validBitrate(dataSource.audioBitrate) ??
+          _validBitrate(state.track.audio.bitrate),
     );
     final observer = _mpvRuntimeObserver;
     if (observer != null) {
@@ -1422,7 +1423,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         return;
       }
       if (dataSource is HdrNetworkSource) {
-        if (!_hdrFallbackInProgress) await _fallbackHdrToMpv();
+        if (!_hdrFallbackInProgress) {
+          await _fallbackHdrToMpv(
+            errorCode: err.runtimeType.toString(),
+            errorMessage: err.toString(),
+          );
+        }
         return;
       }
       dataStatus.value = DataStatus.error;
@@ -1700,21 +1706,27 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
 
     final controller = _hdrMedia3Controller ??= HdrMedia3Controller();
-    media3HdrActive.value = true;
-    if (_hdrSubscription == null) {
+    final needsSubscription = _hdrSubscription == null;
+    if (needsSubscription) {
       _hdrSubscription = controller.events.listen(
         (event) => _onHdrEvent(controller, event),
       );
-      try {
-        // 先订阅会话事件再初始化原生通道，避免首次进入时初始化阶段的
-        // 格式/解码器事件落在两个 broadcast stream 的订阅间隙中。
-        await controller.initialize();
-      } catch (_) {
+    }
+    try {
+      // 先订阅会话事件再初始化原生通道，避免首次进入时初始化阶段的
+      // 格式/解码器事件落在两个 broadcast stream 的订阅间隙中。
+      await controller.initialize(
+        enableVideoDelay: Pref.bluetoothLatencyCompensation,
+      );
+    } catch (_) {
+      if (needsSubscription) {
         await _hdrSubscription?.cancel();
         _hdrSubscription = null;
-        rethrow;
       }
+      rethrow;
     }
+    // 原生会话创建完成后再允许建立平台视图，避免视图工厂抢在会话前挂载。
+    media3HdrActive.value = true;
     final resizeMode = videoFit.value.hdrResizeMode;
     if (controller.resizeMode != resizeMode) {
       await controller.setResizeMode(resizeMode);
@@ -1960,6 +1972,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           return AudioTrackSwitchResult.failed;
         }
         dataSource = source.withAudioTrack(track);
+        _media3AudioBitrateBitsPerSecond = _validBitrate(track.bitrate);
+        final audioBitrate = _formatBitrate(track.bitrate);
+        if (audioBitrate.isNotEmpty) {
+          _playbackTelemetry = _playbackTelemetry.copyWith(
+            audioBitrate: audioBitrate,
+          );
+        }
         _notifyPlaybackInsight();
       }
       return result;
@@ -2443,12 +2462,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       case 'loading':
         final source = dataSource;
         _media3MediaBitrateBitsPerSecond = null;
-        _media3VideoBitrateBitsPerSecond = _validBitrate(
-          event.value<num>('representationBitrate'),
+        _media3VideoBitrateBitsPerSecond = MediaBitrate.preferDeclared(
+          _validBitrate(event.value<num>('representationBitrate')),
+          _validBitrate(source.videoBitrate),
         );
-        _media3AudioBitrateBitsPerSecond = _validBitrate(
-          source.audioBitrate,
-        );
+        _media3AudioBitrateBitsPerSecond = _validBitrate(source.audioBitrate);
         final qualityCode = event.value<num>('qualityCode')?.toInt();
         final representationWidth =
             event.value<num>('representationWidth')?.toInt() ?? 0;
@@ -2475,6 +2493,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
               : null,
           audioMimeType: event.value<String>('audioMimeType'),
           audioCodecString: event.value<String>('audioCodecs'),
+          audioBitrate: _formatBitrate(source.audioBitrate),
           cdnUri: source.videoSource,
           cdnHost: _mediaHost(source.videoSource),
           bandwidthEstimate: _formatBitrate(_currentMediaBitrate()),
@@ -2555,10 +2574,16 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         break;
       case 'inputFormat':
         if (event.value<String>('track') == 'audio') {
-          _media3AudioBitrateBitsPerSecond =
-              _validBitrate(event.value<num>('bitrate')) ??
-              _media3AudioBitrateBitsPerSecond;
-          final bitrate = _formatBitrate(event.value<num>('bitrate'));
+          _media3AudioBitrateBitsPerSecond = MediaBitrate.preferDeclared(
+            _validBitrate(_media3AudioBitrateBitsPerSecond),
+            _validBitrate(event.value<num>('bitrate')),
+          );
+          final bitrate = _formatBitrate(
+            MediaBitrate.preferDeclared(
+              _validBitrate(dataSource.audioBitrate),
+              _validBitrate(event.value<num>('bitrate')),
+            ),
+          );
           _playbackTelemetry = _playbackTelemetry.copyWith(
             audioCodec: event.value<String>('codec'),
             audioCodecString: event.value<String>('codecs'),
@@ -2572,14 +2597,23 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             audioChannelLayout: _formatChannelLayout(
               event.value<num>('channelMask'),
             ),
-            audioBitrate: bitrate.isNotEmpty ? bitrate : null,
+            audioBitrate:
+                _playbackTelemetry.audioBitrate.isEmpty && bitrate.isNotEmpty
+                ? bitrate
+                : null,
             lastEvent: '已确认音频格式',
           );
         } else {
-          _media3VideoBitrateBitsPerSecond =
-              _validBitrate(event.value<num>('bitrate')) ??
-              _media3VideoBitrateBitsPerSecond;
-          final bitrate = _formatBitrate(event.value<num>('bitrate'));
+          _media3VideoBitrateBitsPerSecond = MediaBitrate.preferDeclared(
+            _validBitrate(_media3VideoBitrateBitsPerSecond),
+            _validBitrate(event.value<num>('bitrate')),
+          );
+          final bitrate = _formatBitrate(
+            MediaBitrate.preferDeclared(
+              _validBitrate(dataSource.videoBitrate),
+              _validBitrate(event.value<num>('bitrate')),
+            ),
+          );
           final frameRate = _formatFrameRate(event.value<num>('frameRate'));
           final videoWidth = event.value<num>('width')?.toInt() ?? 0;
           final videoHeight = event.value<num>('height')?.toInt() ?? 0;
@@ -2595,7 +2629,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             hdrType: event.value<String>('hdrType'),
             resolution: resolution.isNotEmpty ? resolution : null,
             frameRate: frameRate.isNotEmpty ? frameRate : null,
-            videoBitrate: bitrate.isNotEmpty ? bitrate : null,
+            videoBitrate:
+                _playbackTelemetry.videoBitrate.isEmpty && bitrate.isNotEmpty
+                ? bitrate
+                : null,
             videoColor: _formatHdrColor(
               event.value<num>('colorSpace'),
               event.value<num>('colorTransfer'),
@@ -2665,8 +2702,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         break;
       case 'representationFallback':
         _media3MediaBitrateBitsPerSecond = null;
-        _media3VideoBitrateBitsPerSecond = _validBitrate(
-          event.value<num>('representationBitrate'),
+        _media3VideoBitrateBitsPerSecond = MediaBitrate.preferDeclared(
+          _validBitrate(event.value<num>('representationBitrate')),
+          _validBitrate(dataSource.videoBitrate),
         );
         final history = _parseFallbackHistory(event.data['fallbackHistory']);
         final representationWidth =
@@ -2719,19 +2757,34 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         break;
       case 'error':
         final history = _parseFallbackHistory(event.data['fallbackHistory']);
+        final errorCode = event.value<String>('code');
+        final errorMessage = event.value<String>('message') ?? 'Media3 播放失败';
         _playbackTelemetry = _playbackTelemetry.copyWith(
-          lastError: event.value<String>('message') ?? 'Media3 播放失败',
+          lastError: HdrFallbackDiagnostic.describe(
+            errorMessage,
+            code: errorCode,
+          ),
           fallbackHistory: history.isEmpty ? null : history,
           playerState: '播放错误',
           lastEvent: '播放错误',
         );
-        unawaited(_fallbackHdrToMpv());
+        unawaited(
+          _fallbackHdrToMpv(
+            errorCode: errorCode,
+            errorMessage: errorMessage,
+            fallbackHistory: history.isEmpty ? null : history,
+          ),
+        );
         break;
     }
     _notifyPlaybackInsight();
   }
 
-  Future<void> _fallbackHdrToMpv() async {
+  Future<void> _fallbackHdrToMpv({
+    String? errorCode,
+    String? errorMessage,
+    List<PlaybackFallbackRecord>? fallbackHistory,
+  }) async {
     if (_hdrFallbackInProgress || dataSource is! HdrNetworkSource) return;
     _hdrFallbackInProgress = true;
     final hdrSource = dataSource as HdrNetworkSource;
@@ -2741,6 +2794,20 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final sourceDuration = currentDuration;
     final width = this.width;
     final height = this.height;
+    final failure = HdrFallbackDiagnostic.describe(
+      errorMessage,
+      code: errorCode,
+    );
+    final history = <PlaybackFallbackRecord>[
+      ...(fallbackHistory ?? _playbackTelemetry.fallbackHistory),
+      if (failure.isNotEmpty)
+        PlaybackFallbackRecord(
+          from: 'Media3 原生 HDR',
+          to: 'mpv 兼容',
+          reason: errorCode ?? '',
+          message: HdrFallbackDiagnostic.describe(errorMessage),
+        ),
+    ];
 
     try {
       await _disposeHdrController();
@@ -2777,6 +2844,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         videoType: _videoType,
         onInit: _onInitCallback,
       );
+      if (failure.isNotEmpty) {
+        // 兼容路线会重置遥测；回退完成后恢复 Media3 的原始错误，
+        // 让洞察面板仍可复制真正的失败码，而不是只剩“已切换”状态。
+        _playbackTelemetry = _playbackTelemetry.copyWith(
+          lastError: failure,
+          fallbackReason: failure,
+          fallbackHistory: history,
+          lastEvent: '已切换兼容播放器',
+        );
+        _notifyPlaybackInsight();
+      }
     } finally {
       _hdrFallbackInProgress = false;
     }
