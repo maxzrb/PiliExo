@@ -3389,3 +3389,12 @@ be84b8113b0eb8504b204f481bab021ad45a75ef8d0c764f86486469a21982a7  PiliExo_androi
 - 验证：直播启动、默认设置、蓝牙延迟与播放器目录 184/184；`dart format` 与 `git diff --check` 通过；作用域 `flutter analyze` 无问题。
 - 候选 `dist/integration/live-stream-route-default-20261210/PiliExo_android_v26.12.9_candidate_live-route-audiotrack-default_arm64.apk`，32,996,434 字节，SHA-256 `a7595abf6489a55368c91dc023792c0f2b9b777b45b5bcb27b95d9f667793df5`；AOT 提交 `ee7e5675398dfc90b5d312900c2f0550ce092a19`、版本 `26.12.9 / 56`、V2 正式证书和 16 KB 对齐均通过。
 - 15:19 执行 `adb install -r` 输出 `Success`。按用户限制未启动应用、未抓日志、未做设备端哈希或其它 ADB 检查；竖屏入口与 AudioTrack 优先的实际观感仍待用户核验，不记为真机功能通过。工作区未提交、未推送、未发布。
+
+## 2026-12-10 16:15 正式发布 v26.12.10.1
+
+- 用户确认 arm64 候选包核验通过后要求发布正式 Release。新版本为 `v26.12.10.1`，应用 `26.12.10+1`、Android `versionCode=57`；发布源码 `eb2b83a0786cf7c28ccacd1808797a94cf627cd6`，annotated tag object `0b4550a27618cd8e46873768aae3f8de4ab1d08d`。旧标签 `v26.12.9.1` 未移动。
+- 本版汇总播放器洞察声明码率优先、Media3 HDR 自定义 PCM 链移除、Media3/mpv 三次方响度对齐、mpv 200% 运行时增益、HDR 回退诊断保留错误码、直播竖屏“切换路线”和 AudioTrack 优先默认顺序。已有设备保存的 `audioOutput` 顺序不变，HDR 默认仍为 `mpv-native`。
+- 发布前验证：Flutter 全量 391/391；`lib test` 作用域 analyze 0 error / 0 warning（65 条既有 info）；格式与 `git diff --check` 通过；README、29 个原生插件和定制 libmpv 门禁通过。Android 单测 24 项中新增 `AppVolumeBoostTest` 3/3 通过，既有 `AmbientFrameEncodingTest` 因本地单测环境未 mock `org.json.JSONArray` 失败，与本次改动无关。
+- 本机双 ABI Release 构建 132.4 秒成功。arm64 32,996,565 字节，SHA-256 `b09de31ebd091d1ab64a2a79334b2af8cfa005b1fd9f47fb2cd46cc385581b8a`；armeabi-v7a 33,050,509 字节，SHA-256 `b76521d2814c6a605b338da7a70c5593002186cad0065dc3a2396213f796921f`。`verify_release_apk.py`、V2 正式证书 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`、16 KB 对齐和 AOT 提交检查均通过。
+- GitHub Release <https://github.com/maxzrb/PiliExo/releases/tag/v26.12.10.1> 已公开、非草稿/非预发布并设为 Latest；三个资产均为 `uploaded`，arm64 API digest 与本地 SHA-256 一致。ModelScope `AerithDream/PiliExo` 已同步至 `releases/v26.12.10.1/`，3/3 提交、0 failed；三个固定 URL HEAD 均 200，Content-Length 与 `X-Linked-ETag` 和本地长度及哈希一致。
+- 最终 arm64 正式包两次覆盖安装均因设备离线返回 `device not found` / `no devices`，未启动、未抓日志、未做其它 ADB 检查。功能结论沿用用户已通过的对应候选包；最终正式包的安装和冷启动不记为真机通过。全程本机构建与签名，未使用 GitHub Actions。工作区仅保留用户未跟踪的 `$null` 和 `assets/media/`。
