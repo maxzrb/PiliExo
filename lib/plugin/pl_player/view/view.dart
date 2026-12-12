@@ -1019,8 +1019,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     final flag =
         isFullScreen || plPlayerController.isDesktopPip || maxWidth >= 500;
     final leadingRight = [
-      if (isNotFileSource && plPlayerController.showDmChart)
-        BottomControlType.dmChart,
+      if (plPlayerController.showDmChart) BottomControlType.dmChart,
       if (plPlayerController.isAnim) BottomControlType.superResolution,
       if (plPlayerController.showViewPoints) BottomControlType.viewPoints,
       if (isNotFileSource && anySeason) BottomControlType.episode,

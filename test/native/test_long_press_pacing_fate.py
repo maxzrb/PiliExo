@@ -15,23 +15,29 @@ class LongPressPacingFateTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         fixtures = root / 'test/fixtures/mpv_frame_drop_policy'
         patches = root / 'patches/mpv'
+        mpv = (patches / 'mpv-0.42.0-piliexo-adaptation.patch').read_text(encoding='utf-8')
+        ffmpeg = (patches / 'ffmpeg-android-dynamic-hdr.patch').read_text(encoding='utf-8')
         headers = {
-            'mpv-android-audio-clock.patch': 'player/piliexo_audio_clock.h',
-            'mpv-android-codec-operating-rate.patch': 'player/piliexo_codec_rate.h',
-            'ffmpeg-android-dynamic-hdr.patch': 'libavcodec/piliexo_decode_budget.h',
+            'player/piliexo_audio_clock.h': mpv,
+            'player/piliexo_codec_rate.h': mpv,
+            'libavcodec/piliexo_decode_budget.h': ffmpeg,
         }
         with tempfile.TemporaryDirectory(prefix='piliexo-fate-') as work:
             directory = Path(work)
-            for filename, header in headers.items():
-                diff = (patches / filename).read_text(encoding='utf-8')
-                addition = diff.split(f'+++ b/{header}\n', 1)[1].split('\n--- ', 1)[0]
+            for header, diff in headers.items():
+                addition = diff.split(f'+++ b/{header}\n', 1)[1].split('\ndiff --git ', 1)[0]
+                addition = addition.split('\n--- ', 1)[0]
                 code = '\n'.join(line[1:] for line in addition.splitlines()
                                  if line.startswith('+'))
                 (directory / Path(header).name).write_text(code + '\n', encoding='utf-8')
-            diff = (patches / 'ffmpeg-android-dynamic-hdr.patch').read_text(encoding='utf-8')
-            start = diff.index('+static const uint8_t *piliexo_annexb_start_code')
-            end = diff.index('+static int piliexo_receive_and_measure', start)
-            parser = '\n'.join(line[1:] for line in diff[start:end].splitlines()
+            # 编译正式补丁中视频调度使用的表达式，防止只测音频 PTS 而漏掉倍速换算。
+            sync = mpv.split('@@ static void update_avsync_before_frame(', 1)[1].split('\n@@', 1)[0]
+            start = sync.index('buffered_audio = buffered_audio_media_duration(mpctx)')
+            assignment = sync[start:sync.index(';', start) + 1]
+            (directory / 'video_delay.inc').write_text('double ' + assignment + '\n', encoding='utf-8')
+            start = ffmpeg.index('+static const uint8_t *piliexo_annexb_start_code')
+            end = ffmpeg.index('+static int piliexo_receive_and_measure', start)
+            parser = '\n'.join(line[1:] for line in ffmpeg[start:end].splitlines()
                                if line.startswith('+'))
             (directory / 'piliexo_nonref_au.h').write_text(parser + '\n', encoding='utf-8')
             binary = directory / ('fate.exe' if os.name == 'nt' else 'fate')

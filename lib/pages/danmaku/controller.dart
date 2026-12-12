@@ -4,8 +4,10 @@ import 'dart:io' show File;
 import 'package:PiliPlus/grpc/bilibili/community/service/dm/v1.pb.dart';
 import 'package:PiliPlus/grpc/dm.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/models/user/danmaku_rule.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/danmaku_utils.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
@@ -23,6 +25,38 @@ class PlDanmakuController {
   final PlPlayerController _plPlayerController;
   final bool _mergeDanmaku;
   final bool _isFileSource;
+
+  static List<DanmakuElem> filterForPlayback({
+    required List<DanmakuElem> candidates,
+    required RuleFilter filters,
+    required bool enabled,
+  }) {
+    if (!enabled || filters.isEmpty) return candidates;
+    return candidates
+        .where((element) => element.isSelf || !filters.remove(element))
+        .toList(growable: false);
+  }
+
+  static List<DanmakuElem> mergeForPlayback(List<DanmakuElem> candidates) {
+    final uniques = HashMap<String, DanmakuElem>();
+    final merged = <DanmakuElem>[];
+    for (final element in candidates) {
+      if (element.isSelf) {
+        merged.add(element);
+        continue;
+      }
+      final existing = uniques[element.content];
+      if (existing == null) {
+        // 复制后再累计 count，避免同一批候选被重复读取时污染原始数据。
+        final copy = element.deepCopy()..count = 1;
+        uniques[element.content] = copy;
+        merged.add(copy);
+      } else {
+        existing.count++;
+      }
+    }
+    return merged;
+  }
 
   late final _isLogin = Accounts.main.isLogin;
 
@@ -60,31 +94,11 @@ class PlDanmakuController {
 
   void handleDanmaku(List<DanmakuElem> elems) {
     if (elems.isEmpty) return;
-    final uniques = HashMap<String, DanmakuElem>();
-
-    final filters = _plPlayerController.filters;
-    final shouldFilter = filters.count != 0;
     for (final element in elems) {
       if (_isLogin) {
         element.isSelf = element.midHash == _plPlayerController.midHash;
       }
-
-      if (!element.isSelf) {
-        if (_mergeDanmaku) {
-          final elem = uniques[element.content];
-          if (elem == null) {
-            uniques[element.content] = element..count = 1;
-          } else {
-            elem.count++;
-            continue;
-          }
-        }
-
-        if (shouldFilter && filters.remove(element)) {
-          continue;
-        }
-      }
-
+      // 先保留全部原始候选，显示前再过滤和合并，避免丢失不同发送者信息。
       final int pos = element.progress ~/ 100; //每0.1秒存储一次
       (_dmSegMap[pos] ??= []).add(element);
     }
@@ -100,7 +114,16 @@ class PlDanmakuController {
         return null;
       }
     }
-    return _dmSegMap[progress ~/ 100];
+    final candidates = _dmSegMap[progress ~/ 100];
+    if (candidates == null) return null;
+    final filters = _plPlayerController.filters;
+    // 保留已加载候选，切换屏蔽开关时可立即恢复，无需重新请求弹幕。
+    final filtered = filterForPlayback(
+      candidates: candidates,
+      filters: filters,
+      enabled: DanmakuOptions.danmakuFilterEnabled,
+    );
+    return _mergeDanmaku ? mergeForPlayback(filtered) : filtered;
   }
 
   bool _fileDmLoaded = false;

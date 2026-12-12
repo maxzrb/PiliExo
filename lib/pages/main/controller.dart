@@ -36,7 +36,9 @@ class MainController extends GetxController with AccountMixin {
   RxBool? showBottomBar;
   late final bool hideBottomBar;
   late final barHideType = Pref.barHideType;
-  bool useBottomNav = true;
+  bool _preferBottomNav = true;
+  bool get useBottomNav => !useSideBar && _preferBottomNav;
+  set useBottomNav(bool value) => _preferBottomNav = value;
   PageController? pageController;
   final RxInt selectedIndex = 0.obs;
 

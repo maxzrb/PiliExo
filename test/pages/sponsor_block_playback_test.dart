@@ -56,7 +56,10 @@ class _Playback extends GetxController with BlockMixin {
   }
 
   @override
-  Future<void> seekTo(Duration duration) async => seeks.add(duration);
+  Future<void> seekTo(
+    Duration duration, {
+    bool userInitiated = true,
+  }) async => seeks.add(duration);
 }
 
 SegmentItemModel _segment(

@@ -1,12 +1,45 @@
+import 'dart:io' show File;
 import 'dart:math' as math;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:PiliPlus/grpc/bilibili/community/service/dm/v1.pb.dart';
 import 'package:PiliPlus/grpc/dm.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:characters/characters.dart';
+import 'package:flutter/foundation.dart' show compute, debugPrint, kDebugMode;
 
 abstract final class DanmakuDensityTrend {
   static const _segmentLengthMs = 6 * 60 * 1000;
+
+  static Future<List<double>?> buildFromFile({
+    required String filePath,
+    required int cid,
+    required int durationMs,
+    bool Function()? shouldCancel,
+  }) async {
+    if (durationMs <= 0 || shouldCancel?.call() == true) return null;
+    try {
+      final file = File(filePath);
+      if (!file.existsSync()) return null;
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty || shouldCancel?.call() == true) return null;
+      final chart = await compute(
+        _buildFromBytes,
+        (bytes: bytes, cid: cid, durationMs: durationMs),
+      );
+      return shouldCancel?.call() == true ? null : chart;
+    } catch (error) {
+      if (kDebugMode) debugPrint('DanmakuDensityTrend file: $error');
+      return null;
+    }
+  }
+
+  static List<double>? _buildFromBytes(
+    ({Uint8List bytes, int cid, int durationMs}) data,
+  ) {
+    final response = DmSegMobileReply.fromBuffer(data.bytes);
+    return build(response.elems, data.durationMs);
+  }
 
   static Future<List<double>?> load({
     required int cid,

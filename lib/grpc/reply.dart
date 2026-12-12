@@ -18,6 +18,11 @@ abstract final class ReplyGrpc {
     caseSensitive: false,
   );
   static bool enableFilter = replyRegExp.pattern.isNotEmpty;
+  static RegExp replyUpNameRegExp = RegExp(
+    Pref.banWordForReplyUpName,
+    caseSensitive: false,
+  );
+  static bool enableUpNameFilter = replyUpNameRegExp.pattern.isNotEmpty;
 
   // static Future replyInfo({required int rpid}) {
   //   return _request(
@@ -64,7 +69,10 @@ abstract final class ReplyGrpc {
         _blockReplyAtCount(reply) ||
         _blockAtOnlyReply(reply) ||
         (antiGoodsReply && _needRemoveGoodGrpc(reply)) ||
-        (enableFilter && replyRegExp.hasMatch(reply.content.message));
+        (enableFilter && replyRegExp.hasMatch(reply.content.message)) ||
+        (enableUpNameFilter &&
+            reply.member.name.isNotEmpty &&
+            replyUpNameRegExp.hasMatch(reply.member.name));
   }
 
   static Future<LoadingState<MainListReply>> mainList({

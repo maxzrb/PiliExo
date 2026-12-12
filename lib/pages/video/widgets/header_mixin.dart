@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/menu_row.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -182,9 +184,41 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
                     const SizedBox(height: 10),
                     if (!isLive) ...[
                       Row(
-                        mainAxisAlignment: .spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Text('智能云屏蔽 ${DanmakuOptions.danmakuWeight} 级'),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '智能云屏蔽 ${DanmakuOptions.danmakuWeight} 级',
+                                ),
+                                Text(
+                                  DanmakuOptions.danmakuFilterEnabled
+                                      ? '个人屏蔽规则已启用'
+                                      : '个人屏蔽规则已暂停',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: ColorScheme.of(context).outline,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            value: DanmakuOptions.danmakuFilterEnabled,
+                            onChanged: (value) {
+                              DanmakuOptions.danmakuFilterEnabled = value;
+                              unawaited(DanmakuOptions.saveFilterEnabled());
+                              setState(() {});
+                            },
+                          ),
+                        ],
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('个人屏蔽规则'),
                           TextButton(
                             style: TextButton.styleFrom(
                               padding: EdgeInsets.zero,
@@ -198,7 +232,7 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
                                 arguments: plPlayerController,
                               ),
                             child: Text(
-                              "屏蔽管理(${plPlayerController.filters.count})",
+                              '管理(${plPlayerController.filters.count})',
                             ),
                           ),
                         ],

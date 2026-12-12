@@ -39,6 +39,21 @@ static int parse_hex(const char *hex, uint8_t *data)
     return size;
 }
 
+struct test_clock {
+    double queued_media, video_speed;
+};
+
+static double buffered_audio_media_duration(struct test_clock *mpctx)
+{
+    return mpctx->queued_media;
+}
+
+static double frame_wait(struct test_clock *mpctx, double delay)
+{
+#include "video_delay.inc"
+    return buffered_audio - delay / mpctx->video_speed;
+}
+
 int main(void)
 {
     char operation, name[80];
@@ -88,6 +103,21 @@ int main(void)
                                                          new_rate);
             printf("%s queued-media=%.0fms playing-pts=%.0fms\n",
                    name, remaining * 1000, written_ms - remaining * 1000);
+        } else if (operation == 't') {
+            struct piliexo_audio_clock audio = {0};
+            double old_ms, old_rate, new_ms, new_rate, delay_ms;
+            if (scanf("%lf %lf %lf %lf %lf", &old_ms, &old_rate, &new_ms,
+                      &new_rate, &delay_ms) != 5)
+                return 1;
+
+            // 样本中旧段和新段均在设备队列内，delay 是写入末尾与目标画面的媒体时差。
+            piliexo_audio_clock_write(&audio, old_ms, old_rate);
+            piliexo_audio_clock_write(&audio, new_ms, new_rate);
+            struct test_clock clock = {
+                .queued_media = piliexo_audio_clock_delay(&audio, old_ms + new_ms, new_rate),
+                .video_speed = new_rate,
+            };
+            printf("%s frame-wait=%.0fms\n", name, frame_wait(&clock, delay_ms));
         } else if (operation == 'n') {
             char codec[5], hex[120];
             uint8_t data[60];

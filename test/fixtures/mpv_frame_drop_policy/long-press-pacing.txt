@@ -12,6 +12,14 @@ a same-old-queue-after-release 180 3 0 1 180 1540
 a mixed-queue-after-release 180 3 50 1 150 1540
 a queue-already-at-base-rate 180 3 50 1 40 1540
 a quick-repeat-mixes-base-and-fast 100 1 40 3 120 1540
+t base-rate 100 1 0 1 84
+t enter-old-queue 700 1 0 2 700
+t enter-mixed-queue 400 1 300 2 984
+t steady-double 0 1 700 2 1384
+t steady-triple-late 0 1 200 3 630
+t release-to-base 100 2 50 1 234
+t release-to-custom 90 3 50 1.5 330
+t slow-motion 0 1 100 0.5 40
 n h264-nonref h264 0 0 00000101aa
 n h264-reference h264 0 0 00000141aa
 n h264-mixed-reference h264 0 0 00000101aa00000141bb

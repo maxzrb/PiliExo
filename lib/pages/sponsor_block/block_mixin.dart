@@ -57,6 +57,7 @@ mixin BlockMixin on GetxController {
   bool get preInitPlayer;
   int get currPosInMilliseconds;
   bool get isFullScreen => false;
+  bool get canAutoSkip => true;
   Stream<Duration>? get positionStream => player?.stream.position;
   Stream<bool>? get playingStream => player?.stream.playing;
   bool get isPlaying => player?.state.playing ?? false;
@@ -113,6 +114,7 @@ mixin BlockMixin on GetxController {
   }
 
   void _onPosChanged(Duration position) {
+    if (!canAutoSkip) return;
     final msPos = position.inMilliseconds;
     for (final item in _segmentList) {
       if (item.action != ActionType.mute) continue;
@@ -148,12 +150,12 @@ mixin BlockMixin on GetxController {
         if (item.segment.contains(msPos)) {
           switch (item.skipType) {
             case SkipType.alwaysSkip:
-              onSkip(item);
+              onSkip(item, userInitiated: false);
               break;
             case SkipType.skipOnce:
               if (!item.hasSkipped) {
                 item.hasSkipped = true;
-                onSkip(item);
+                onSkip(item, userInitiated: false);
               }
               break;
             case SkipType.skipManually:
@@ -286,7 +288,7 @@ mixin BlockMixin on GetxController {
     }
   }
 
-  Future<void>? seekTo(Duration duration);
+  Future<void>? seekTo(Duration duration, {bool userInitiated = true});
 
   void _skipToast(SegmentModel item) {
     if (autoPlay && Pref.blockToast) {
@@ -297,11 +299,16 @@ mixin BlockMixin on GetxController {
     }
   }
 
-  Future<void> onSkip(SegmentModel item, {bool isSkip = true}) async {
+  Future<void> onSkip(
+    SegmentModel item, {
+    bool isSkip = true,
+    bool userInitiated = true,
+  }) async {
     if (isSkip && !item.canSkip) return;
     try {
       await seekTo(
         Duration(milliseconds: isSkip ? item.segment.$2 : item.segment.$1),
+        userInitiated: userInitiated,
       );
       if (isSkip) {
         _skipToast(item);

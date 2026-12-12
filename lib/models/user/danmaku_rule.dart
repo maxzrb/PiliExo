@@ -9,6 +9,9 @@ class RuleFilter {
   Set<String> dmUid = {};
 
   int count = 0;
+  Expando<bool> _matchCache = Expando<bool>();
+  bool get isEmpty =>
+      dmFilterString.isEmpty && dmRegExp.isEmpty && dmUid.isEmpty;
 
   RuleFilter(this.dmFilterString, this.dmRegExp, this.dmUid, [int? count]) {
     this.count =
@@ -34,9 +37,22 @@ class RuleFilter {
 
   RuleFilter.empty();
 
+  bool addUid(String uid) {
+    if (!dmUid.add(uid)) return false;
+    count++;
+    _matchCache = Expando<bool>();
+    return true;
+  }
+
   bool remove(DanmakuElem elem) {
-    return dmUid.contains(elem.midHash) ||
+    if (isEmpty) return false;
+    final cached = _matchCache[elem];
+    if (cached != null) return cached;
+    final blocked =
+        dmUid.contains(elem.midHash) ||
         dmFilterString.any((i) => elem.content.contains(i)) ||
         dmRegExp.any((i) => i.hasMatch(elem.content));
+    _matchCache[elem] = blocked;
+    return blocked;
   }
 }

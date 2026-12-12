@@ -12,6 +12,14 @@ same-old-queue-after-release queued-media=540ms playing-pts=1000ms
 mixed-queue-after-release queued-media=350ms playing-pts=1190ms
 queue-already-at-base-rate queued-media=40ms playing-pts=1500ms
 quick-repeat-mixes-base-and-fast queued-media=200ms playing-pts=1340ms
+base-rate frame-wait=16ms
+enter-old-queue frame-wait=0ms
+enter-mixed-queue frame-wait=8ms
+steady-double frame-wait=8ms
+steady-triple-late frame-wait=-10ms
+release-to-base frame-wait=16ms
+release-to-custom frame-wait=10ms
+slow-motion frame-wait=20ms
 h264-nonref eligible
 h264-reference keep
 h264-mixed-reference keep

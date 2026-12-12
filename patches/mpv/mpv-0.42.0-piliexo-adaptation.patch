@@ -546,7 +546,7 @@ index 0000000000000000000000000000000000000000..4dcdf1c5e2364cbaf07d177573f22221
 +
 +#endif
 diff --git a/player/video.c b/player/video.c
-index a4fb7e635857d27c8ba817c66e3e4af15726837a..38caa5c7f27236e96a91668e369c25c665231194 100644
+index a4fb7e635857d27c8ba817c66e3e4af15726837a..98b4429178e91e9d021eefc696907cdf657f453b 100644
 --- a/player/video.c
 +++ b/player/video.c
 @@ -43,6 +43,10 @@
@@ -708,17 +708,19 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..38caa5c7f27236e96a91668e369c25c6
          // Filter a new frame.
          struct mp_image *img = NULL;
          struct mp_frame frame = mp_pin_out_read(vo_c->filter->f->pins[1]);
-@@ -656,6 +771,9 @@ static void update_avsync_before_frame(struct MPContext *mpctx)
+@@ -656,6 +771,11 @@ static void update_avsync_before_frame(struct MPContext *mpctx)
          // don't touch the timing
      } else if (mpctx->audio_status == STATUS_PLAYING && !ao_untimed(mpctx->ao)) {
-         double buffered_audio = ao_get_delay(mpctx->ao);
 +#if HAVE_ANDROID
-+        buffered_audio = buffered_audio_media_duration(mpctx);
++        // 队列按各段原倍率累计媒体时长，调度时与 delay 一起换算为实际等待时间。
++        double buffered_audio = buffered_audio_media_duration(mpctx) / mpctx->video_speed;
++#else
+         double buffered_audio = ao_get_delay(mpctx->ao);
 +#endif
  
          double predicted = mpctx->delay / mpctx->video_speed +
                             mpctx->time_frame;
-@@ -1092,6 +1210,18 @@ void write_video(struct MPContext *mpctx)
+@@ -1092,6 +1212,18 @@ void write_video(struct MPContext *mpctx)
      struct vo_chain *vo_c = mpctx->vo_chain;
      struct vo *vo = vo_c->vo;
  
@@ -737,7 +739,7 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..38caa5c7f27236e96a91668e369c25c6
      if (vo_c->filter->reconfig_happened) {
          mp_notify(mpctx, MPV_EVENT_VIDEO_RECONFIG, NULL);
          vo_c->filter->reconfig_happened = false;
-@@ -1101,8 +1231,30 @@ void write_video(struct MPContext *mpctx)
+@@ -1101,8 +1233,30 @@ void write_video(struct MPContext *mpctx)
      if (mpctx->video_status == STATUS_READY)
          return;
  
@@ -769,7 +771,7 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..38caa5c7f27236e96a91668e369c25c6
  
      // Once the chain reached EOF nothing is read from it again.
      bool logical_eof = false;
-@@ -1215,6 +1367,11 @@ void write_video(struct MPContext *mpctx)
+@@ -1215,6 +1369,11 @@ void write_video(struct MPContext *mpctx)
          }
      }
  
@@ -781,7 +783,7 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..38caa5c7f27236e96a91668e369c25c6
      // Inject vo crop to notify and reconfig if needed
      apply_video_crop(mpctx, vo);
  
-@@ -1267,6 +1424,18 @@ void write_video(struct MPContext *mpctx)
+@@ -1267,6 +1426,18 @@ void write_video(struct MPContext *mpctx)
  
      double time_frame = MPMAX(mpctx->time_frame, -1);
      int64_t pts = mp_time_ns() + (int64_t)(time_frame * 1e9);
@@ -800,7 +802,7 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..38caa5c7f27236e96a91668e369c25c6
  
      // wait until VO wakes us up to get more frames
      // (NB: in theory, the 1st frame after display sync mode change uses the
-@@ -1292,11 +1461,19 @@ void write_video(struct MPContext *mpctx)
+@@ -1292,11 +1463,19 @@ void write_video(struct MPContext *mpctx)
  
      int req = vo_get_num_req_frames(mpctx->video_out);
      mp_assert(req >= 1 && req <= VO_MAX_REQ_FRAMES);
@@ -821,7 +823,7 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..38caa5c7f27236e96a91668e369c25c6
          .num_frames = MPMIN(mpctx->num_next_frames, req),
          .num_vsyncs = 1,
      };
-@@ -1319,13 +1496,19 @@ void write_video(struct MPContext *mpctx)
+@@ -1319,13 +1498,19 @@ void write_video(struct MPContext *mpctx)
      shift_frames(mpctx);
  
      schedule_frame(mpctx, frame);

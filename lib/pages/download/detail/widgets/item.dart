@@ -388,9 +388,12 @@ class DetailItem extends StatelessWidget {
                     if (entry.isCompleted) ...[
                       Positioned(
                         left: 0,
+                        right: 29,
                         bottom: 0,
                         child: Text(
                           '${entry.totalBytes.formatSize}${entry.ownerName != null ? '  ${entry.ownerName}' : ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
                             height: 1.6,

@@ -1,0 +1,119 @@
+--- a/audio/out/ao_audiotrack.c
++++ b/audio/out/ao_audiotrack.c
+@@ -39,6 +39,7 @@
+     jint channel_config;
+     jint format;
+     jint size;
++    bool short_queue;
+ 
+     jobject timestamp;
+     int64_t timestamp_fetched;
+@@ -152,12 +153,14 @@
+     jint CONTENT_TYPE_MOVIE;
+     jint CONTENT_TYPE_MUSIC;
+     jint USAGE_MEDIA;
++    jint FLAG_LOW_LATENCY;
+ } AudioAttributes;
+ #define OFFSET(member) offsetof(struct JNIAudioAttributes, member)
+ static const struct MPJniField AudioAttributes_mapping[] = {
+     {"android/media/AudioAttributes", NULL, MP_JNI_CLASS, OFFSET(clazz), 0},
+     {"CONTENT_TYPE_MOVIE", "I", MP_JNI_STATIC_FIELD_AS_INT, OFFSET(CONTENT_TYPE_MOVIE), 0},
+     {"CONTENT_TYPE_MUSIC", "I", MP_JNI_STATIC_FIELD_AS_INT, OFFSET(CONTENT_TYPE_MUSIC), 0},
++    {"FLAG_LOW_LATENCY", "I", MP_JNI_STATIC_FIELD_AS_INT, OFFSET(FLAG_LOW_LATENCY), 0},
+     {"USAGE_MEDIA", "I", MP_JNI_STATIC_FIELD_AS_INT, OFFSET(USAGE_MEDIA), 0},
+     {0}
+ };
+@@ -166,6 +169,7 @@
+ static struct JNIAudioAttributesBuilder {
+     jclass clazz;
+     jmethodID ctor;
++    jmethodID setFlags;
+     jmethodID setUsage;
+     jmethodID setContentType;
+     jmethodID build;
+@@ -174,6 +178,7 @@
+ static const struct MPJniField AudioAttributesBuilder_mapping[] = {
+     {"android/media/AudioAttributes$Builder", NULL, MP_JNI_CLASS, OFFSET(clazz), 0},
+     {"<init>", "()V", MP_JNI_METHOD, OFFSET(ctor), 0},
++    {"setFlags", "(I)Landroid/media/AudioAttributes$Builder;", MP_JNI_METHOD, OFFSET(setFlags), 0},
+     {"setUsage", "(I)Landroid/media/AudioAttributes$Builder;", MP_JNI_METHOD, OFFSET(setUsage), 0},
+     {"setContentType", "(I)Landroid/media/AudioAttributes$Builder;", MP_JNI_METHOD, OFFSET(setContentType), 0},
+     {"build", "()Landroid/media/AudioAttributes;", MP_JNI_METHOD, OFFSET(build), 0},
+@@ -279,6 +284,12 @@
+ };
+ #undef ENTRY
+ 
++static bool piliexo_short_queue(bool stream_silence, bool pcm, int channels, int rate)
++{
++    // 本应用仅点播开启静音预热。直通、多声道及高采样率沿用原缓冲。
++    return stream_silence && pcm && channels <= 2 && (rate == 44100 || rate == 48000);
++}
++
+ static int AudioTrack_New(struct ao *ao)
+ {
+     struct priv *p = ao->priv;
+@@ -304,6 +315,12 @@
+         MP_JNI_EXCEPTION_LOG(ao);
+         tmp = MP_JNI_CALL_OBJECT(attr_builder, AudioAttributesBuilder.setUsage, AudioAttributes.USAGE_MEDIA);
+         MP_JNI_LOCAL_FREEP(&tmp);
++        if (p->short_queue && AudioAttributesBuilder.setFlags && AudioAttributes.FLAG_LOW_LATENCY) {
++            tmp = MP_JNI_CALL_OBJECT(attr_builder, AudioAttributesBuilder.setFlags,
++                                     AudioAttributes.FLAG_LOW_LATENCY);
++            MP_JNI_EXCEPTION_LOG(ao);
++            MP_JNI_LOCAL_FREEP(&tmp);
++        }
+         if (ao->set_media_role) {
+             jint content_type = (ao->init_flags & AO_INIT_MEDIA_ROLE_MUSIC) ?
+                 AudioAttributes.CONTENT_TYPE_MUSIC : AudioAttributes.CONTENT_TYPE_MOVIE;
+@@ -673,6 +690,8 @@
+         p->format = AudioFormat.ENCODING_PCM_16BIT;
+     }
+ 
++    p->short_queue = piliexo_short_queue(ao->stream_silence, !af_fmt_is_spdif(ao->format),
++                                          ao->channels.num, ao->samplerate);
+     if (AudioTrack.getNativeOutputSampleRate) {
+         jint samplerate = MP_JNI_CALL_STATIC_INT(
+             AudioTrack.clazz,
+@@ -747,11 +766,16 @@
+     MP_VERBOSE(ao, "Setting bufferSize = %d (driver=%d, min=%d, max=%d)\n", p->size, buffer_size, min, max);
+     const int frame_bytes = bps * ao->channels.num;
+     p->size = (p->size + frame_bytes - 1) / frame_bytes * frame_bytes;
+-    // 设备容量以帧为单位，每帧包含所有声道。
++    const int normal_size = p->size;
++    if (p->short_queue) {
++        // 普通点播请求 40 ms 设备缓冲，每次只提交 10 ms，减少切速后留在队列的旧音频。
++        p->size = p->samplerate / 25 * frame_bytes;
++        p->chunksize = p->samplerate / 100 * frame_bytes;
++    } else {
++        p->chunksize = p->size;
++    }
+     ao->device_buffer = p->size / frame_bytes;
+-
+-    p->chunksize = p->size;
+-    p->chunk = talloc_size(ao, p->size);
++    p->chunk = talloc_size(ao, p->chunksize);
+ 
+     jobject timestamp = MP_JNI_NEW(AudioTimestamp.clazz, AudioTimestamp.ctor);
+     if (MP_JNI_EXCEPTION_LOG(ao) < 0 || !timestamp) {
+@@ -783,9 +807,18 @@
+ 
+     /* create AudioTrack object */
+     if (AudioTrack_New(ao) != 0) {
+-        MP_FATAL(ao, "Failed to create AudioTrack\n");
+-        goto error;
+-    }
++        if (!p->short_queue)
++            goto error;
++        // 系统拒绝小缓冲时按原容量重试，写入块仍与已分配的 JNI 缓冲一致。
++        p->short_queue = false;
++        p->size = normal_size;
++        ao->device_buffer = normal_size / frame_bytes;
++        if (AudioTrack_New(ao) != 0)
++            goto error;
++    }
++    // ao.c 仍以系统实际分配的设备容量为下限。
++    if (p->short_queue)
++        ao->def_buffer = MPMIN(ao->def_buffer, 0.050);
+ 
+     if (mp_thread_create(&p->thread, ao_thread, ao)) {
+         MP_ERR(ao, "pthread creation failed\n");

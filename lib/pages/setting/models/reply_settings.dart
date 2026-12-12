@@ -91,9 +91,19 @@ List<SettingsModel> get replySettings => [
   getBanWordModel(
     title: '评论关键词过滤',
     key: SettingBoxKey.banWordForReply,
+    banScope: '评论正文',
     onChanged: (value) {
       ReplyGrpc.replyRegExp = value;
       ReplyGrpc.enableFilter = value.pattern.isNotEmpty;
+    },
+  ),
+  getBanWordModel(
+    title: '评论用户名称关键词过滤',
+    key: SettingBoxKey.banWordForReplyUpName,
+    banScope: '评论作者的原始昵称（不含本地备注）',
+    onChanged: (value) {
+      ReplyGrpc.replyUpNameRegExp = value;
+      ReplyGrpc.enableUpNameFilter = value.pattern.isNotEmpty;
     },
   ),
   NormalModel(

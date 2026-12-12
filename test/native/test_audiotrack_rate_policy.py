@@ -22,6 +22,11 @@ class AudioTrackRatePolicyTest(unittest.TestCase):
             if match is None:
                 raise AssertionError('补丁缺少实际策略函数：' + name)
             functions.append(match.group())
+        pacing = (Path(__file__).resolve().parents[2] /
+                  'patches/mpv/mpv-android-audiotrack-pacing.patch').read_text(encoding='utf-8')
+        additions = '\n'.join(line[1:] for line in pacing.splitlines() if line.startswith('+'))
+        start = additions.index('static bool piliexo_short_queue(')
+        functions.append(additions[start:additions.index('\n}', start) + 2])
         cls.work = tempfile.TemporaryDirectory(prefix='piliexo-audiotrack-policy-')
         cls.addClassCleanup(cls.work.cleanup)
         root = Path(cls.work.name)
@@ -31,6 +36,10 @@ int main(int argc, char **argv) {
     if (argc != 7) return 2;
     int a = atoi(argv[2]), b = atoi(argv[3]), c = atoi(argv[4]);
     int d = atoi(argv[5]), e = atoi(argv[6]);
+    if (argv[1][0] == 'q') {
+        printf("%d", piliexo_short_queue(a, b, c, d));
+        return 0;
+    }
     int result = argv[1][0] == 'r'
         ? piliexo_audiotrack_rate(a, b, c, d, e)
         : piliexo_audiotrack_fast_path(a, b, c, d);
@@ -46,6 +55,21 @@ int main(int argc, char **argv) {
 
     def fast(self, rate, channels=2, adaptive=True, pcm=True):
         return bool(int(subprocess.check_output([str(self.binary), 'fast', *map(str, [rate, channels, int(adaptive), int(pcm), 0])], text=True)))
+
+    def test_vod_short_queue(self):
+        for warmup, pcm, channels, rate, expected in [
+            (1, 1, 2, 48000, 1),
+            (1, 1, 1, 44100, 1),
+            (0, 1, 2, 48000, 0),
+            (1, 0, 2, 48000, 0),
+            (1, 1, 6, 48000, 0),
+            (1, 1, 2, 96000, 0),
+            (1, 1, 2, 32000, 0),
+        ]:
+            with self.subTest(warmup=warmup, pcm=pcm, channels=channels, rate=rate):
+                args = [warmup, pcm, channels, rate, 0]
+                actual = subprocess.check_output([str(self.binary), 'queue', *map(str, args)])
+                self.assertEqual(int(actual), expected)
 
     def test_hires_not_forced_to_native_rate(self):
         for requested in [88200, 96000, 176400, 192000]:

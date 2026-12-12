@@ -31,6 +31,7 @@ import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
+import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_insight.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_telemetry.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
@@ -73,7 +74,7 @@ import 'package:archive/archive.dart' show getCrc32;
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/foundation.dart'
-    show ValueNotifier, VoidCallback, kDebugMode;
+    show ValueNotifier, VoidCallback, kDebugMode, visibleForTesting;
 import 'package:flutter/services.dart'
     show DeviceOrientation, HapticFeedback, KeyDownEvent, LogicalKeyboardKey;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -672,6 +673,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   int? _pgcType;
   VideoType _videoType = VideoType.ugc;
   int _heartDuration = 0;
+  PlaybackResume? _playbackResume;
   int? width;
   int? height;
 
@@ -1225,6 +1227,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
+  @visibleForTesting
+  PlPlayerController.forTesting(Player player)
+    : _videoPlayerController = player {
+    _playerCount = 1;
+    enableHeart = false;
+    _startListeners(player);
+  }
+
   // 添加一个私有构造函数
   PlPlayerController._() {
     if (PlatformUtils.isMobile && !DeviceUtils.isChromeOS) {
@@ -1262,12 +1272,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   // 获取实例 传参
   static PlPlayerController getInstance({bool isLive = false}) {
     // 如果实例尚未创建，则创建一个新实例
-    return (_instance ??= PlPlayerController._())
+    final controller = _instance ??= PlPlayerController._();
+    controller._previousContextWasLive = controller.isLive;
+    return controller
       ..isLive = isLive
       .._playerCount += 1;
   }
 
   bool _processing = false;
+  bool _previousContextWasLive = false;
   bool get processing => _processing;
 
   // offline
@@ -1283,6 +1296,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool autoplay = true,
     // 初始化播放位置
     Duration? seekTo,
+    PlaybackResume? playbackResume,
     // 初始化播放速度
     double speed = 1.0,
     int? width,
@@ -1309,6 +1323,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _routeExitPending = false;
     try {
       _processing = true;
+      _playbackResume = playbackResume;
+      if (_previousContextWasLive && !isLive) {
+        onlyPlayAudio.value = false;
+      }
+      _previousContextWasLive = isLive;
       _pendingMpvHdrError = null;
       _rateCoordinator.resetForSource();
       longPressSpeedLocked.value = false;
@@ -1438,6 +1457,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
     } finally {
       _processing = false;
+      await _updatePlaybackResume();
       if (_pendingMpvHdrError case final message?) {
         _pendingMpvHdrError = null;
         if (this.dataSource case final HdrNetworkSource source
@@ -1648,6 +1668,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           videoRepresentations: source.videoRepresentations,
         ),
         seekTo: position,
+        playbackResume: _playbackResume,
         duration: duration,
         width: width,
         height: height,
@@ -1852,6 +1873,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         ...liveBuffer
       else
         ...buffer,
+      // 直播接口返回的流可能仍包含视频轨，按当前模式显式选择轨道。
+      'vid': onlyPlayAudio.value ? 'no' : 'auto',
       // 直播在首帧合成前保持静音；点播不在首帧前静音，避免吞掉开头声音。
       if (waitForLiveFrame) 'mute': 'yes',
     };
@@ -1903,7 +1926,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     await player.open(
       Media(
         video,
-        start: seekTo,
+        start: _playbackResume?.pendingTarget ?? seekTo,
         extras:
             _mpvHdrController?.mediaOptions(extras) ??
             (extras.isEmpty ? null : extras),
@@ -2090,7 +2113,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         return setDataSource(dataSource, isLive: true, isVertical: isVertical);
       }
       return ctr.open(
-        ctr.current.last.copyWith(start: ctr.state.position),
+        ctr.current.last.copyWith(
+          start: _playbackResume?.pendingTarget ?? ctr.state.position,
+        ),
         play: true,
       );
     }
@@ -2414,6 +2439,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _onPositionChanged(Duration value) {
+    unawaited(_updatePlaybackResume());
     if (!_positionEventController.isClosed) {
       _positionEventController.add(value);
     }
@@ -2829,6 +2855,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           audioMimeType: hdrSource.audioMimeType,
         ),
         seekTo: seekTo,
+        playbackResume: _playbackResume,
         duration: sourceDuration,
         width: width,
         height: height,
@@ -3051,12 +3078,68 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _hdrTraceObserver = null;
   }
 
-  /// 跳转至指定位置
-  Future<void> seekTo(Duration position) async {
+  /// 跳转至指定位置；加载期间的手动目标只保留最新一次。
+  Future<void> seekTo(Duration position, {bool userInitiated = true}) async {
     if (_playerCount == 0) return;
     if (position < Duration.zero) {
       position = Duration.zero;
     }
+    if (userInitiated) {
+      if (_processing ||
+          _nativePosition == null ||
+          _playbackResume?.hasUserTarget == true) {
+        (_playbackResume ??= PlaybackResume()).selectByUser(position);
+        _heartDuration = position.inSeconds;
+        _updatePlaybackState(position: position, force: true);
+        return;
+      }
+      _playbackResume?.cancel();
+    } else if (_processing || _playbackResume?.hasUserTarget == true) {
+      return;
+    }
+    await _seekPlayer(position);
+  }
+
+  Duration? get _nativePosition {
+    if (_hdrMedia3Controller case final hdr?) {
+      final position = hdr.position;
+      return position < Duration.zero ? null : position;
+    }
+    final player = _videoPlayerController;
+    if (player == null) return null;
+    try {
+      final seconds = double.tryParse(player.getProperty('time-pos'));
+      if (seconds == null || !seconds.isFinite || seconds < 0) return null;
+      return Duration(
+        microseconds: (seconds * Duration.microsecondsPerSecond).round(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void>? _updatePlaybackResume() {
+    final resume = _playbackResume;
+    if (_processing ||
+        _playerCount == 0 ||
+        dataStatus.value != DataStatus.loaded ||
+        resume?.pendingTarget == null) {
+      return null;
+    }
+    final position = _nativePosition;
+    if (position == null) return null;
+    if (resume!.takeUserSeek() case final target?) {
+      return _seekPlayer(target);
+    }
+    final userSelected = resume.hasUserTarget;
+    if (resume.confirm(position)) {
+      _heartDuration = position.inSeconds;
+      if (!userSelected) SmartDialog.showToast('已跳转至上次观看位置');
+    }
+    return null;
+  }
+
+  Future<void> _seekPlayer(Duration position) async {
     if (!isLive) _bufferingSeekTarget.value = position;
     final traceOperation = HdrSwitchTrace.enabled && _hdrTraceObserver != null
         ? HdrSwitchTrace.nextId()
@@ -3264,7 +3347,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> setDefaultSpeed() => setPlaybackSpeed(playSpeedDefault);
 
   /// 播放视频
-  Future<void> play({bool repeat = false, bool hideControls = true}) async {
+  Future<void> play({
+    bool repeat = false,
+    bool hideControls = true,
+    bool userInitiated = false,
+  }) async {
     if (_playerCount == 0) return;
     final startupAudioPlayer = _startupAudioPending
         ? _videoPlayerController
@@ -3278,7 +3365,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (hideControls) controls = false;
     // repeat为true，将从头播放
     if (repeat) {
-      await seekTo(Duration.zero);
+      await seekTo(Duration.zero, userInitiated: userInitiated);
     }
 
     if (!isPlaying) _beginDropTransition(reuseAllowance: repeat);
@@ -3752,6 +3839,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     int progress, {
     HeartBeatType type = .playing,
     bool isManual = false,
+    PlaybackResume? playbackResume,
     dynamic aid,
     dynamic bvid,
     dynamic cid,
@@ -3760,6 +3848,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     dynamic pgcType,
     VideoType? videoType,
   }) {
+    final resume = bvid != null || cid != null
+        ? playbackResume
+        : _playbackResume;
+    if (resume?.pendingTarget != null) return null;
     if (isLive ||
         !enableHeart ||
         progress == 0 ||

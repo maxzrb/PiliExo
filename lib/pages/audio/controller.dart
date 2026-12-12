@@ -249,6 +249,7 @@ class AudioController extends GetxController
   }
 
   Future<void>? onSeek(Duration duration) {
+    _videoDetailController?.syncPositionFromAudio(duration);
     _updatePlaybackState(position: duration, force: true);
     return player?.seek(duration);
   }
@@ -428,6 +429,25 @@ class AudioController extends GetxController
       player,
       PlatformUtils.isDesktop ? desktopVolume.value : Pref.playerVolume / 100,
     );
+    _bindPlayerStreams();
+  }
+
+  @visibleForTesting
+  void attachForTesting({
+    required Player testPlayer,
+    VideoDetailController? videoDetailController,
+  }) {
+    _hasInit = true;
+    player = testPlayer;
+    _videoDetailController = videoDetailController;
+    animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+    );
+    _bindPlayerStreams();
+  }
+
+  void _bindPlayerStreams() {
     final stream = player!.stream;
     _subscriptions = [
       stream.position.listen((position) {
@@ -435,7 +455,7 @@ class AudioController extends GetxController
         final seconds = position.inSeconds;
         if (seconds != this.position.value) {
           this.position.value = seconds;
-          _videoDetailController?.playedTime = position;
+          _videoDetailController?.syncPositionFromAudio(position);
           _updatePlaybackState(position: position);
         }
       }),
@@ -461,8 +481,11 @@ class AudioController extends GetxController
         }
       }),
       stream.completed.listen((completed) {
-        _videoDetailController?.playedTime = player!.state.duration;
         if (completed) {
+          final duration = player?.state.duration;
+          if (duration != null && duration > Duration.zero) {
+            _videoDetailController?.syncPositionFromAudio(duration);
+          }
           _playerStatus = .completed;
           _startStatusTimer();
           if (shutdownTimerService.isWaiting) {
@@ -833,7 +856,8 @@ class AudioController extends GetxController
   int? get timeLength => player?.state.duration.inMilliseconds ?? 0;
 
   @override
-  Future<void>? seekTo(Duration duration) => onSeek(duration);
+  Future<void>? seekTo(Duration duration, {bool userInitiated = true}) =>
+      onSeek(duration);
 
   @override
   bool get autoPlay => true;

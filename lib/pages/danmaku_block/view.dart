@@ -4,11 +4,13 @@ import 'package:PiliPlus/common/widgets/keep_alive_wrapper.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
+import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/dm_block_type.dart';
 import 'package:PiliPlus/models/user/danmaku_block.dart';
 import 'package:PiliPlus/models/user/danmaku_rule.dart';
 import 'package:PiliPlus/pages/danmaku_block/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter/services.dart';
@@ -42,16 +44,36 @@ class _DanmakuBlockPageState extends State<DanmakuBlockPage> {
 
   @override
   void dispose() {
-    final ruleFilter = RuleFilter.fromRuleTypeEntries(_controller.rules);
-    plPlayerController.filters = ruleFilter;
-    GStorage.localCache.put(LocalCacheKey.danmakuFilterRules, ruleFilter);
+    DanmakuOptions.saveFilterEnabled();
+    if (_controller.hasLoadedRules) {
+      final ruleFilter = RuleFilter.fromRuleTypeEntries(_controller.rules);
+      plPlayerController.filters = ruleFilter;
+      GStorage.localCache.put(LocalCacheKey.danmakuFilterRules, ruleFilter);
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return SimpleScaffold(
-      appBar: AppBar(title: const Text('弹幕屏蔽')),
+      appBar: AppBar(
+        title: const Text('弹幕屏蔽'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Tooltip(
+              message: '启用个人屏蔽规则',
+              child: Switch(
+                value: DanmakuOptions.danmakuFilterEnabled,
+                onChanged: (value) {
+                  DanmakuOptions.danmakuFilterEnabled = value;
+                  setState(() {});
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           TabBar(
@@ -60,12 +82,21 @@ class _DanmakuBlockPageState extends State<DanmakuBlockPage> {
                 .map(
                   (e) => Obx(
                     () => Tab(
-                      text: '${e.label}(${_controller.rules[e.index].length})',
+                      text: _controller.hasLoadedRules
+                          ? '${e.label}(${_controller.rules[e.index].length})'
+                          : e.label,
                     ),
                   ),
                 )
                 .toList(),
           ),
+          if (!DanmakuOptions.danmakuFilterEnabled)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              color: Theme.of(context).colorScheme.surfaceContainerHigh,
+              child: const Text('个人屏蔽已暂停，当前规则暂不生效'),
+            ),
           Expanded(
             child: tabBarView(
               controller: _controller.tabController,
@@ -73,8 +104,17 @@ class _DanmakuBlockPageState extends State<DanmakuBlockPage> {
                   .map(
                     (e) => KeepAliveWrapper(
                       child: Obx(
-                        () =>
-                            tabViewBuilder(e.index, _controller.rules[e.index]),
+                        () => switch (_controller.syncState.value) {
+                          Loading() => m3eLoading,
+                          Error(:final errMsg) => scrollErrorWidget(
+                            errMsg: errMsg,
+                            onReload: _controller.queryDanmakuFilter,
+                          ),
+                          Success() => tabViewBuilder(
+                            e.index,
+                            _controller.rules[e.index],
+                          ),
+                        },
                       ),
                     ),
                   )
@@ -88,12 +128,16 @@ class _DanmakuBlockPageState extends State<DanmakuBlockPage> {
           right: kFloatingActionButtonMargin + padding.right,
           bottom: kFloatingActionButtonMargin + padding.bottom,
         ),
-        child: FloatingActionButton(
-          tooltip: '添加',
-          onPressed: () => _showAddDialog(
-            DmBlockType.values[_controller.tabController.index],
+        child: Obx(
+          () => FloatingActionButton(
+            tooltip: '添加',
+            onPressed: _controller.hasLoadedRules
+                ? () => _showAddDialog(
+                    DmBlockType.values[_controller.tabController.index],
+                  )
+                : null,
+            child: const Icon(Icons.add),
           ),
-          child: const Icon(Icons.add),
         ),
       ),
     );
@@ -157,6 +201,7 @@ class _DanmakuBlockPageState extends State<DanmakuBlockPage> {
     int? itemIndex,
     int? itemId,
   }) {
+    if (!_controller.ensureRulesLoaded()) return;
     assert((itemIndex == null) == (itemId == null));
     String filter = initFilter;
     final hintText = switch (type) {

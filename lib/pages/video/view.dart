@@ -436,6 +436,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     isShowing = true;
+    final audioSyncPosition = videoDetailController
+        .consumePendingAudioSyncPosition();
+    if (audioSyncPosition != null) {
+      videoDetailController.restoreAudioProgress(audioSyncPosition);
+      plPlayerController?.position.value = audioSyncPosition.inSeconds;
+    }
 
     addObserverMobile(this);
 
@@ -473,11 +479,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (videoDetailController.autoPlay) {
       videoDetailController.playerInit(
         autoplay: videoDetailController.playerStatus?.isPlaying ?? false,
+        resumePosition: audioSyncPosition,
       );
     } else if (videoDetailController.plPlayerController.preInitPlayer &&
         !videoDetailController.isQuerying &&
         videoDetailController.videoUrl != null) {
-      videoDetailController.playerInit();
+      videoDetailController.playerInit(resumePosition: audioSyncPosition);
     }
   }
 

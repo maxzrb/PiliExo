@@ -8,7 +8,7 @@
     "patches": [
       {
         "file": "mpv-0.42.0-piliexo-adaptation.patch",
-        "sha256": "f1b7304674413576492bcfe49cc52b6998d9759a18c412387a2cf6afaf42d38e"
+        "sha256": "593cec3f235c5e99de56ccb804229fc4aecdc6d25dda3873c5dfacd1ea992748"
       },
       {
         "file": "mpv-single-track-mov-seek.patch",
@@ -21,6 +21,10 @@
       {
         "file": "mpv-android-aaudio-resume-clock.patch",
         "sha256": "60b2ac2d6a3028a6e19e8c408f7211d52d5930162bfc99cf5d73adedc71db1e9"
+      },
+      {
+        "file": "mpv-android-audiotrack-pacing.patch",
+        "sha256": "604ff545a58f0243008f72d9dcea81609e4d9df5b621e6a9e5563c7839204230"
       }
     ]
   },
