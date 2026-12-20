@@ -335,7 +335,7 @@ class HeaderControlState extends State<HeaderControl>
   @override
   late final PlPlayerController plPlayerController = widget.controller;
   late final VideoDetailController videoDetailCtr = widget.videoDetailCtr;
-  late final PlayUrlModel videoInfo = videoDetailCtr.data;
+  PlayUrlModel get videoInfo => videoDetailCtr.data;
   static const TextStyle subTitleStyle = TextStyle(fontSize: 12);
   static const TextStyle titleStyle = TextStyle(fontSize: 14);
 
@@ -973,15 +973,16 @@ class HeaderControlState extends State<HeaderControl>
 
   /// 选择画质
   void showSetVideoQa() {
-    if (videoInfo.dash == null) {
+    final videoFormat = videoInfo.supportFormats;
+    final videos = videoInfo.dash?.video;
+    if (videoFormat == null || videoFormat.isEmpty || videos == null || videos.isEmpty) {
       SmartDialog.showToast('当前视频不支持选择画质');
       return;
     }
     final VideoQuality? currentVideoQa = videoDetailCtr.currentVideoQa.value;
     if (currentVideoQa == null) return;
 
-    final List<FormatItem> videoFormat = videoInfo.supportFormats!;
-    final availableQa = videoInfo.dash!.video!.availableVideoQualities;
+    final availableQa = videos.availableVideoQualities;
 
     showBottomSheet(
       (context, setState) {
@@ -1067,8 +1068,12 @@ class HeaderControlState extends State<HeaderControl>
 
   /// 选择音质
   void showSetAudioQa() {
-    final AudioQuality currentAudioQa = videoDetailCtr.currentAudioQa!;
-    final List<AudioItem> audio = videoInfo.dash!.audio!;
+    final currentAudioQa = videoDetailCtr.currentAudioQa;
+    final audio = videoInfo.dash?.audio;
+    if (currentAudioQa == null || audio == null || audio.isEmpty) {
+      SmartDialog.showToast('当前视频不支持选择音质');
+      return;
+    }
     showBottomSheet(
       (context, setState) {
         final theme = Theme.of(context);
@@ -1115,10 +1120,12 @@ class HeaderControlState extends State<HeaderControl>
                         horizontal: 20,
                       ),
                       title: Text(item.quality),
-                      subtitle: Text(
-                        item.codecs!,
-                        style: subTitleStyle,
-                      ),
+                      subtitle: item.codecs == null
+                          ? null
+                          : Text(
+                              item.codecs!,
+                              style: subTitleStyle,
+                            ),
                       trailing: isCurr
                           ? Icon(
                               Icons.done,
@@ -1140,10 +1147,9 @@ class HeaderControlState extends State<HeaderControl>
   void showSetDecodeFormats() {
     final firstCode = videoDetailCtr.firstVideo.quality.code;
     // 当前视频可用的解码格式
-    final videoFormat = videoInfo.supportFormats!;
-
-    final list = videoFormat.firstWhere((e) => e.quality == firstCode).codecs;
-    if (list == null) {
+    final list = videoInfo.supportFormats
+        ?.firstWhereOrNull((e) => e.quality == firstCode)?.codecs;
+    if (list == null || list.isEmpty) {
       SmartDialog.showToast('当前视频不支持选择解码格式');
       return;
     }
