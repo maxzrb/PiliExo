@@ -58,7 +58,10 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   }
 
   Future<void> _checkServerStatus() async {
-    _serverStatus.value = (await SponsorBlock.uptimeStatus()).isSuccess;
+    final server = _blockServer;
+    _serverStatus.value = null;
+    final result = await SponsorBlock.uptimeStatus();
+    if (mounted && server == _blockServer) _serverStatus.value = result.isSuccess;
   }
 
   Future<void> _getUserInfo() async {
@@ -330,6 +333,8 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                     _blockServer = HttpString.sponsorBlockBaseUrl;
                     setting.put(SettingBoxKey.blockServer, _blockServer);
                     AccountManager.blockServer = _blockServer;
+                    _checkServerStatus();
+                    _getUserInfo();
                     (context as Element).markNeedsBuild();
                   },
                   child: const Text('重置'),

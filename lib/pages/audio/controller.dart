@@ -208,7 +208,10 @@ class AudioController extends GetxController
       ..onSeek = onSeek
       ..onSkipToNext = playNext
       ..onSkipToPrevious = playPrev
-      ..isPlaying = () => player?.state.playing ?? false;
+      ..isPlaying = (() => player?.state.playing ?? false)
+      ..hasEpisodes = () =>
+          (playlist?.length ?? 0) > 1 ||
+          (audioItem.rawValue?.parts.length ?? 0) > 1;
 
     animController = AnimationController(
       vsync: this,
@@ -293,8 +296,9 @@ class AudioController extends GetxController
         final index = response.list.indexWhere((e) => e.item.oid == oid);
         if (index != -1) {
           this.index = index;
-          _updateCurrItem(response.list[index]);
           playlist = response.list;
+          _updateCurrItem(response.list[index]);
+          _updatePlaybackState();
         }
       } else if (isLoadPrev) {
         _prev = response.reachStart ? null : response.paginationReply.prev;
@@ -495,13 +499,13 @@ class AudioController extends GetxController
               case PlayRepeat.pause:
                 break;
               case PlayRepeat.listOrder:
-                playNext(nextPart: true);
+                playNext();
                 break;
               case PlayRepeat.singleCycle:
                 onPlay();
                 break;
               case PlayRepeat.listCycle:
-                if (!playNext(nextPart: true)) {
+                if (!playNext()) {
                   if (index != null && index != 0 && playlist != null) {
                     playIndex(0);
                   } else {
@@ -738,37 +742,32 @@ class AudioController extends GetxController
     );
   }
 
+  bool _playAdjacentPart(int offset) {
+    final parts = audioItem.rawValue?.parts;
+    if (parts == null || parts.length < 2 || player == null) return false;
+    final current = parts.indexWhere((part) => part.subId == subId.firstOrNull);
+    final target = current + offset;
+    if (current < 0 || target < 0 || target >= parts.length) return false;
+    final part = parts[target];
+    oid = part.oid;
+    subId = [part.subId];
+    _queryPlayUrl().then((res) {
+      if (res) _videoDetailController = null;
+    });
+    return true;
+  }
+
   bool playPrev() {
-    if (index != null && playlist != null && player != null) {
-      final prev = index! - 1;
-      if (prev >= 0) {
-        playIndex(prev);
-        return true;
-      }
+    if (_playAdjacentPart(-1)) return true;
+    if (index != null && index! > 0 && playlist != null && player != null) {
+      playIndex(index! - 1);
+      return true;
     }
     return false;
   }
 
-  bool playNext({bool nextPart = false}) {
-    if (nextPart) {
-      if (audioItem.value case DetailItem(:final parts)) {
-        if (parts.length > 1) {
-          final subId = this.subId.firstOrNull;
-          final nextIndex = parts.indexWhere((e) => e.subId == subId) + 1;
-          if (nextIndex != 0 && nextIndex < parts.length) {
-            final nextPart = parts[nextIndex];
-            oid = nextPart.oid;
-            this.subId = [nextPart.subId];
-            _queryPlayUrl().then((res) {
-              if (res) {
-                _videoDetailController = null;
-              }
-            });
-            return true;
-          }
-        }
-      }
-    }
+  bool playNext() {
+    if (_playAdjacentPart(1)) return true;
     if (index != null && playlist != null && player != null) {
       final next = index! + 1;
       if (next < playlist!.length) {
@@ -883,6 +882,7 @@ class AudioController extends GetxController
       ..onSkipToNext = null
       ..onSkipToPrevious = null
       ..isPlaying = null
+      ..hasEpisodes = null
       ..onVideoDetailDispose(hashCode.toString())
       ..clearIfNeeded();
     _subscriptions?.forEach((e) => e.cancel());

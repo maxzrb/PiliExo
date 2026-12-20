@@ -12,7 +12,6 @@ import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:PiliPlus/utils/utils.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 
@@ -110,13 +109,28 @@ abstract final class SponsorBlock {
   }
 
   static Future<LoadingState<void>> uptimeStatus() async {
+    final ready = await Request().get(
+      _api(SponsorBlockApi.ready),
+      options: options,
+    );
+    if (ready.statusCode == 200 && ready.data.toString().trim() == 'OK') {
+      return const Success(null);
+    }
+    // 旧版自建服务只提供 uptime，其响应可能是 JSON 数值或数字字符串。
+    if (ready.statusCode != 404 &&
+        ready.statusCode != 405 &&
+        ready.statusCode != 200) {
+      return getErrMsg(ready);
+    }
     final res = await Request().get(
       _api(SponsorBlockApi.uptimeStatus),
       options: options,
     );
+    final uptime = double.tryParse(res.data.toString());
     if (res.statusCode == 200 &&
-        res.data is String &&
-        Utils.isStringNumeric(res.data)) {
+        uptime != null &&
+        uptime.isFinite &&
+        uptime >= 0) {
       return const Success(null);
     }
     return getErrMsg(res);

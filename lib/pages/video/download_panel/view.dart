@@ -271,6 +271,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
                             vertical: 5,
                           ),
                           child: PagePanel(
+                            isCurr: index == widget.index,
                             parts: episode.pages,
                             cover: episode.arc?.pic,
                             ugcIntroController: widget.ugcIntroController!,

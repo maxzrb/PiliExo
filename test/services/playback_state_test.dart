@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
@@ -69,5 +70,32 @@ void main() {
       ..onVideoDetailDispose('test')
       ..clearIfNeeded();
     expect(handler.playbackState.value.processingState.name, 'idle');
+  });
+  test('通知栏跟随分集可用状态更新，直播保留刷新和弹幕', () {
+    final handler = VideoPlayerServiceHandler()
+      ..onVideoDetailChange(VideoDetailData(title: '选集'), 3, 'parts');
+    addTearDown(handler.clear);
+    final rows = jsonDecode(
+      File('test/fixtures/notification-controls.json').readAsStringSync(),
+    ) as List;
+    final output = <String>[];
+    for (final row in rows) {
+      handler
+        ..hasEpisodes = (() => row[0] as bool)
+        ..onUpdateState(
+          PlayerStatus.playing,
+          false,
+          row[1] as bool,
+          position: Duration.zero,
+          speed: 1,
+        );
+      output.add(
+        handler.playbackState.value.controls.map((c) => c.label).join(' '),
+      );
+    }
+    expect(
+      output,
+      File('test/ref/fate/notification-controls').readAsLinesSync(),
+    );
   });
 }
