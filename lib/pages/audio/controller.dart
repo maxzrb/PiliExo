@@ -18,10 +18,12 @@ import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/audio_normalization.dart';
+import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models/video/play/url.dart' as http_model show Volume;
 import 'package:PiliPlus/pages/common/common_intro_controller.dart'
     show FavMixin;
 import 'package:PiliPlus/pages/dynamics_repost/view.dart';
+import 'package:PiliPlus/pages/download/download/controller.dart';
 import 'package:PiliPlus/pages/main_reply/view.dart';
 import 'package:PiliPlus/pages/setting/models/play_settings.dart'
     show kMaxVolume;
@@ -29,6 +31,7 @@ import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/triple_mixin.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/services/service_locator.dart';
@@ -40,6 +43,7 @@ import 'package:PiliPlus/utils/connectivity_utils.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:PiliPlus/utils/offline_audio_index.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/share_utils.dart';
@@ -70,6 +74,13 @@ class AudioController extends GetxController
   late final PlaylistSource from;
   @override
   late final bool isUgc = itemType == 1;
+  @override
+  bool get isFileSource => offline;
+
+  bool offline = false;
+  int _offlineInitialIndex = 0;
+  final offlineItem = Rxn<BiliDownloadEntryInfo>();
+  List<BiliDownloadEntryInfo>? offlinePlaylist;
 
   final audioItem = Rxn<DetailItem>();
 
@@ -115,7 +126,7 @@ class AudioController extends GetxController
 
   String? _prev;
   String? _next;
-  bool get reachStart => _prev == null;
+  bool get reachStart => offline ? (index ?? 0) <= 0 : _prev == null;
 
   ListOrder order = ListOrder.ORDER_NORMAL;
 
@@ -166,42 +177,51 @@ class AudioController extends GetxController
   void onInit() {
     super.onInit();
     final args = Get.arguments;
-    oid = Int64(args['oid']);
-    final id = args['id'];
-    this.id = id != null ? Int64(id) : oid;
-    subId = (args['subId'] as List<int>?)?.map(Int64.new).toList() ?? [oid];
-    itemType = args['itemType'];
-    from = args['from'];
     _start = args['start'];
-    final int? extraId = args['extraId'];
-    if (extraId != null) {
-      this.extraId = Int64(extraId);
-    }
     if (args['heroTag'] case String heroTag) {
       try {
         _videoDetailController = Get.find<VideoDetailController>(tag: heroTag);
       } catch (_) {}
     }
 
-    _queryPlayList(isInit: true);
-
-    final String? audioUrl = args['audioUrl'];
-    final hasAudioUrl = audioUrl != null;
-    if (hasAudioUrl) {
-      _querySponsorBlock();
-      _onOpenMedia(
-        audioUrl,
-        ua: BrowserUa.pc,
-        referer: HttpString.baseUrl,
-        volume: _videoDetailController?.volume,
-      );
-    }
-    ConnectivityUtils.isWiFi.then((isWiFi) {
-      cacheAudioQa = isWiFi ? Pref.defaultAudioQa : Pref.defaultAudioQaCellular;
-      if (!hasAudioUrl) {
-        _queryPlayUrl();
+    offline = args['offline'] == true;
+    if (offline) {
+      _initOfflinePlaylist(args);
+    } else {
+      oid = Int64(args['oid']);
+      final id = args['id'];
+      this.id = id != null ? Int64(id) : oid;
+      subId = (args['subId'] as List<int>?)?.map(Int64.new).toList() ?? [oid];
+      itemType = args['itemType'];
+      from = args['from'];
+      final int? extraId = args['extraId'];
+      if (extraId != null) {
+        this.extraId = Int64(extraId);
       }
-    });
+
+      _queryPlayList(isInit: true);
+
+      final String? audioUrl = args['audioUrl'];
+      final hasAudioUrl = audioUrl != null;
+      if (hasAudioUrl) {
+        _querySponsorBlock();
+        _onOpenMedia(
+          audioUrl,
+          ua: BrowserUa.pc,
+          referer: HttpString.baseUrl,
+          volume: _videoDetailController?.volume,
+        );
+      }
+      ConnectivityUtils.isWiFi.then((isWiFi) {
+        cacheAudioQa = isWiFi
+            ? Pref.defaultAudioQa
+            : Pref.defaultAudioQaCellular;
+        if (!hasAudioUrl) {
+          _queryPlayUrl();
+        }
+      });
+    }
+
     videoPlayerServiceHandler
       ?..onPlay = onPlay
       ..onPause = onPause
@@ -210,7 +230,7 @@ class AudioController extends GetxController
       ..onSkipToPrevious = playPrev
       ..isPlaying = (() => player?.state.playing ?? false)
       ..hasEpisodes = () =>
-          (playlist?.length ?? 0) > 1 ||
+          (offlinePlaylist?.length ?? playlist?.length ?? 0) > 1 ||
           (audioItem.rawValue?.parts.length ?? 0) > 1;
 
     animController = AnimationController(
@@ -223,6 +243,36 @@ class AudioController extends GetxController
         ..onPause = onPause
         ..isPlaying = () => isPlaying;
     }
+    if (offline) {
+      playIndex(_offlineInitialIndex);
+    }
+  }
+
+  void _initOfflinePlaylist(Map args) {
+    // 离线统一按 UGC 处理，先初始化依赖字段，避免空缓存时视图读取
+    // isUgc/oid 等 late 字段触发 LateInitializationError
+    itemType = 1;
+    from = PlaylistSource.UP_ARCHIVE;
+    oid = Int64(0);
+    id = oid;
+    subId = const <Int64>[];
+    offlinePlaylist = List<BiliDownloadEntryInfo>.from(
+      args['playlist'] ?? Get.find<DownloadController>().episodes,
+    );
+    if (offlinePlaylist!.isEmpty) {
+      SmartDialog.showToast('没有可播放的缓存');
+      return;
+    }
+    _offlineInitialIndex = OfflineAudioIndex.resolve(
+      offlinePlaylist!.map((entry) => entry.cid).toList(growable: false),
+      cid: args['cid'] as int?,
+      index: args['index'] as int?,
+    );
+    final entry = offlinePlaylist![_offlineInitialIndex];
+    oid = Int64(entry.avid);
+    id = oid;
+    subId = [Int64(entry.cid)];
+    cacheAudioQa = Pref.defaultAudioQa;
   }
 
   @override
@@ -506,7 +556,9 @@ class AudioController extends GetxController
                 break;
               case PlayRepeat.listCycle:
                 if (!playNext()) {
-                  if (index != null && index != 0 && playlist != null) {
+                  if (index != null &&
+                      index != 0 &&
+                      (playlist != null || offline)) {
                     playIndex(0);
                   } else {
                     onPlay();
@@ -743,6 +795,7 @@ class AudioController extends GetxController
   }
 
   bool _playAdjacentPart(int offset) {
+    if (offline) return false;
     final parts = audioItem.rawValue?.parts;
     if (parts == null || parts.length < 2 || player == null) return false;
     final current = parts.indexWhere((part) => part.subId == subId.firstOrNull);
@@ -758,6 +811,13 @@ class AudioController extends GetxController
   }
 
   bool playPrev() {
+    if (offline) {
+      if (index != null && index! > 0 && offlinePlaylist != null) {
+        playIndex(index! - 1);
+        return true;
+      }
+      return false;
+    }
     if (_playAdjacentPart(-1)) return true;
     if (index != null && index! > 0 && playlist != null && player != null) {
       playIndex(index! - 1);
@@ -767,6 +827,15 @@ class AudioController extends GetxController
   }
 
   bool playNext() {
+    if (offline) {
+      if (index != null &&
+          offlinePlaylist != null &&
+          index! + 1 < offlinePlaylist!.length) {
+        playIndex(index! + 1);
+        return true;
+      }
+      return false;
+    }
     if (_playAdjacentPart(1)) return true;
     if (index != null && playlist != null && player != null) {
       final next = index! + 1;
@@ -782,6 +851,10 @@ class AudioController extends GetxController
   }
 
   void playIndex(int index, {List<Int64>? subId}) {
+    if (offline) {
+      _playOfflineIndex(index);
+      return;
+    }
     if (index == this.index && subId == null) return;
     this.index = index;
     final audioItem = playlist![index];
@@ -797,6 +870,61 @@ class AudioController extends GetxController
         _updateCurrItem(audioItem);
       }
     });
+  }
+
+  void _playOfflineIndex(int index) {
+    if (offlinePlaylist == null ||
+        index < 0 ||
+        index >= offlinePlaylist!.length) {
+      return;
+    }
+    this.index = index;
+    final entry = offlinePlaylist![index];
+    offlineItem.value = entry;
+    oid = Int64(entry.avid);
+    id = oid;
+    subId = [Int64(entry.cid)];
+    itemType = 1;
+    position.value = 0;
+    _blockPlaybackReady = false;
+    videoPlayerServiceHandler?.onVideoDetailChange(
+      entry,
+      entry.cid,
+      hashCode.toString(),
+    );
+    _openOfflineMedia(index, entry);
+  }
+
+  Future<void> _openOfflineMedia(
+    int index,
+    BiliDownloadEntryInfo entry,
+  ) async {
+    final source = FileSource(
+      dir: entry.entryDirPath,
+      typeTag: entry.typeTag!,
+      isMp4: entry.mediaType == 1,
+      hasDashAudio: entry.hasDashAudio,
+    );
+    try {
+      await _initPlayerIfNeeded();
+      // 播放过程中可能已切换到其他分 P 或页面已关闭，避免旧任务覆盖新状态
+      if (isClosed || player == null || this.index != index) return;
+      await player!.open(
+        Media(source.audioSource ?? source.videoSource, start: _start),
+        play: false,
+      );
+      _start = null;
+      await onPlay();
+      _blockPlaybackReady = true;
+      if (enableBlock) {
+        resetBlock();
+        if (entry.segments case final list? when list.isNotEmpty) {
+          handleSBData(list);
+        }
+      }
+    } catch (e) {
+      SmartDialog.showToast(e.toString());
+    }
   }
 
   void setSpeed(double speed) {
@@ -821,6 +949,7 @@ class AudioController extends GetxController
   }
 
   Future<void> loadPrev(BuildContext context) async {
+    if (offline) return;
     if (_prev == null) return;
     final length = playlist!.length;
     await _queryPlayList(isLoadPrev: true);
@@ -830,6 +959,7 @@ class AudioController extends GetxController
   }
 
   Future<void> loadNext(BuildContext context) async {
+    if (offline) return;
     if (_next == null) return;
     final length = playlist!.length;
     await _queryPlayList(isLoadNext: true);
@@ -839,6 +969,7 @@ class AudioController extends GetxController
   }
 
   void onChangeOrder(ListOrder value) {
+    if (offline) return;
     if (order != value) {
       order = value;
       _queryPlayList(isInit: true);

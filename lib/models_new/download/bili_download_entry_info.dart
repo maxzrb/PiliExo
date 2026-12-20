@@ -10,6 +10,7 @@ import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
 import 'package:PiliPlus/models_new/video/video_play_info/view_point.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart'
     show MultiSelectData;
+import 'package:PiliPlus/pages/audio/view.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -99,6 +100,10 @@ class BiliDownloadEntryInfo with MultiSelectData {
         entries: [this],
       );
 
+  void _toAudioPage() {
+    AudioPage.toAudioPage(offline: true, cid: cid);
+  }
+
   Widget moreBtn(ColorScheme colorScheme) => SizedBox(
     width: 29,
     height: 29,
@@ -111,6 +116,11 @@ class BiliDownloadEntryInfo with MultiSelectData {
         size: 18,
       ),
       itemBuilder: (_) => [
+        PopupMenuItem(
+          height: 38,
+          onTap: _toAudioPage,
+          child: const Text('听音频', style: TextStyle(fontSize: 13)),
+        ),
         PopupMenuItem(
           height: 38,
           child: const Text('查看详情页', style: TextStyle(fontSize: 13)),

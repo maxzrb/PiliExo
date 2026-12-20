@@ -126,6 +126,7 @@ class _DanmakuBlockPageState extends State<DanmakuBlockPage> {
           onPressed: () => _showAddDialog(
             DmBlockType.values[_controller.tabController.index],
           ),
+          child: const Icon(Icons.add),
         ),
       ),
     );

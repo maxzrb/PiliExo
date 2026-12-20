@@ -1,3 +1,4 @@
+import 'dart:io' show File;
 import 'dart:math' show min;
 
 import 'package:PiliPlus/common/assets.dart';
@@ -16,6 +17,8 @@ import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pb.dart';
 import 'package:PiliPlus/models/common/image_preview_type.dart';
 import 'package:PiliPlus/models/common/image_type.dart';
+import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart'
+    show BiliDownloadEntryInfo;
 import 'package:PiliPlus/pages/audio/controller.dart';
 import 'package:PiliPlus/pages/audio/audio_layout.dart';
 import 'package:PiliPlus/pages/audio/volume_button.dart';
@@ -33,6 +36,7 @@ import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -42,6 +46,7 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart' hide DraggableScrollableSheet;
+import 'package:path/path.dart' as path;
 
 class AudioPage extends StatefulWidget {
   const AudioPage({super.key});
@@ -51,28 +56,40 @@ class AudioPage extends StatefulWidget {
 
   static void toAudioPage({
     int? id,
-    required int oid,
+    int? oid,
     List<int>? subId,
-    required int itemType,
-    required PlaylistSource from,
+    int? itemType,
+    PlaylistSource? from,
     String? heroTag,
     Duration? start,
     String? audioUrl,
     int? extraId,
-  }) => Get.toNamed(
-    '/audio',
-    arguments: {
-      'id': ?id,
-      'oid': oid,
-      'subId': ?subId,
-      'from': from,
-      'itemType': itemType,
-      'heroTag': ?heroTag,
-      'start': ?start,
-      'audioUrl': ?audioUrl,
-      'extraId': ?extraId,
-    },
-  );
+    // 离线（本地缓存）听音频
+    bool offline = false,
+    int? cid,
+    int? index,
+    List<BiliDownloadEntryInfo>? playlist,
+  }) {
+    assert(offline || (oid != null && itemType != null && from != null));
+    Get.toNamed(
+      '/audio',
+      arguments: {
+        'offline': offline,
+        'cid': ?cid,
+        'index': ?index,
+        'playlist': ?playlist,
+        'id': ?id,
+        'oid': ?oid,
+        'subId': ?subId,
+        'from': ?from,
+        'itemType': ?itemType,
+        'heroTag': ?heroTag,
+        'start': ?start,
+        'audioUrl': ?audioUrl,
+        'extraId': ?extraId,
+      },
+    );
+  }
 }
 
 extension _ListOrderExt on ListOrder {
@@ -113,22 +130,23 @@ class _AudioPageState extends State<AudioPage> {
               }
               return const SizedBox.shrink();
             }),
-          Builder(
-            builder: (context) {
-              return PopupMenuButton<ListOrder>(
-                tooltip: '排序',
-                icon: const Icon(Icons.sort, size: 22),
-                initialValue: _controller.order,
-                onSelected: (value) {
-                  _controller.onChangeOrder(value);
-                  (context as Element).markNeedsBuild();
-                },
-                itemBuilder: (context) => ListOrder.values
-                    .map((e) => PopupMenuItem(value: e, child: Text(e.title)))
-                    .toList(),
-              );
-            },
-          ),
+          if (!_controller.offline)
+            Builder(
+              builder: (context) {
+                return PopupMenuButton<ListOrder>(
+                  tooltip: '排序',
+                  icon: const Icon(Icons.sort, size: 22),
+                  initialValue: _controller.order,
+                  onSelected: (value) {
+                    _controller.onChangeOrder(value);
+                    (context as Element).markNeedsBuild();
+                  },
+                  itemBuilder: (context) => ListOrder.values
+                      .map((e) => PopupMenuItem(value: e, child: Text(e.title)))
+                      .toList(),
+                );
+              },
+            ),
           IconButton(
             tooltip: '定时关闭',
             onPressed: () {
@@ -158,12 +176,14 @@ class _AudioPageState extends State<AudioPage> {
           bottom: 30 + padding.bottom,
         ),
         child: AudioLayout(
-          left: _buildInfo(colorScheme, isPortrait),
+          left: _controller.offline
+              ? _buildOfflineInfo()
+              : _buildInfo(colorScheme, isPortrait),
           right: Column(
             mainAxisSize: .min,
             crossAxisAlignment: .start,
             children: [
-              if (!isPortrait)
+              if (!isPortrait && !_controller.offline)
                 Obx(() {
                   final audioItem = _controller.audioItem.value;
                   return audioItem == null
@@ -182,6 +202,10 @@ class _AudioPageState extends State<AudioPage> {
   }
 
   void _showPlaylist() {
+    if (_controller.offline) {
+      _showOfflinePlaylist();
+      return;
+    }
     if (_controller.playlist case final playlist?) {
       final initialScrollOffset = 45.0 * _controller.index!;
       final scrollController = ScrollController(
@@ -433,6 +457,147 @@ class _AudioPageState extends State<AudioPage> {
         },
       ).whenComplete(scrollController.dispose);
     }
+  }
+
+  void _showOfflinePlaylist() {
+    final playlist = _controller.offlinePlaylist;
+    if (playlist == null || playlist.isEmpty) return;
+    final scrollController = ScrollController(
+      initialScrollOffset: 45.0 * (_controller.index ?? 0),
+    );
+    showModalBottomSheet(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      constraints: BoxConstraints(
+        maxWidth: min(640, MediaQuery.shortestSideOf(context)),
+      ),
+      builder: (context) {
+        final colorScheme = ColorScheme.of(context);
+        return FractionallySizedBox(
+          heightFactor:
+              PlatformUtils.isMobile && !MediaQuery.isPortraitOf(context)
+              ? 1.0
+              : 0.7,
+          alignment: Alignment.bottomCenter,
+          child: Column(
+            children: [
+              InkWell(
+                onTap: Get.back,
+                borderRadius: Style.bottomSheetRadius,
+                child: SizedBox(
+                  height: 35,
+                  child: Center(
+                    child: Container(
+                      width: 32,
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: colorScheme.outline,
+                        borderRadius: const .all(.circular(3)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Material(
+                  type: .transparency,
+                  child: CustomScrollView(
+                    controller: scrollController,
+                    slivers: [
+                      SliverPadding(
+                        padding: EdgeInsets.only(
+                          bottom: MediaQuery.paddingOf(context).bottom + 100,
+                        ),
+                        sliver: SliverList.builder(
+                          itemCount: playlist.length,
+                          itemBuilder: (_, index) {
+                            final isCurr = index == _controller.index;
+                            final item = playlist[index];
+                            final part = item.showTitle;
+                            return ListTile(
+                              dense: true,
+                              minTileHeight: 45,
+                              onTap: () {
+                                Get.back();
+                                if (!isCurr) {
+                                  _controller.playIndex(index);
+                                }
+                              },
+                              title: Text.rich(
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: isCurr
+                                    ? TextStyle(
+                                        fontSize: 14,
+                                        color: colorScheme.primary,
+                                        fontWeight: FontWeight.bold,
+                                      )
+                                    : const TextStyle(fontSize: 14),
+                                TextSpan(
+                                  children: [
+                                    if (isCurr) ...[
+                                      WidgetSpan(
+                                        alignment: .bottom,
+                                        child: Image.asset(
+                                          Assets.livingChart,
+                                          width: 16,
+                                          height: 16,
+                                          cacheWidth: 16.cacheSize(context),
+                                          color: colorScheme.primary,
+                                        ),
+                                      ),
+                                      const TextSpan(text: '  '),
+                                    ],
+                                    TextSpan(text: part),
+                                  ],
+                                ),
+                              ),
+                              subtitle: part != item.title
+                                  ? Text(
+                                      item.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                    )
+                                  : null,
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Divider(
+                height: 1,
+                color: colorScheme.outline.withValues(alpha: 0.1),
+              ),
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewPaddingOf(context).bottom,
+                ),
+                child: InkWell(
+                  onTap: Get.back,
+                  child: SizedBox(
+                    height: 45,
+                    child: Center(
+                      child: Text(
+                        '关闭',
+                        style: TextStyle(color: colorScheme.outline),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    ).whenComplete(scrollController.dispose);
   }
 
   void _showPlaySettings() {
@@ -1000,6 +1165,94 @@ class _AudioPageState extends State<AudioPage> {
         );
       }
       return const SizedBox.shrink();
+    });
+  }
+
+  Widget _buildOfflineInfo() {
+    return Obx(() {
+      final entry = _controller.offlineItem.value;
+      if (entry == null) return const SizedBox.shrink();
+      final coverPath = path.join(entry.entryDirPath, PathUtils.coverName);
+      final coverFile = File(coverPath);
+      return Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: ListView(
+                padding: .zero,
+                shrinkWrap: true,
+                physics: platformClampingPhysics,
+                key: const PageStorageKey(_AudioPageState),
+                children: [
+                  Center(
+                    child: GestureDetector(
+                      onTap: () => PageUtils.imageView(
+                        imgList: [
+                          SourceModel(url: coverPath, sourceType: .fileImage),
+                        ],
+                      ),
+                      child: fromHero(
+                        tag: coverPath,
+                        child: coverFile.existsSync()
+                            ? ClipRRect(
+                                borderRadius: Style.mdRadius,
+                                child: Image.file(
+                                  coverFile,
+                                  width: 302,
+                                  height: 170,
+                                  fit: BoxFit.cover,
+                                  cacheHeight: 170.cacheSize(context),
+                                ),
+                              )
+                            : NetworkImgLayer(
+                                src: entry.cover.http2https,
+                                width: 302,
+                                height: 170,
+                                cacheWidth: false,
+                              ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SelectionText(
+                    entry.title,
+                    style: const TextStyle(height: 1.7, fontSize: 16),
+                  ),
+                  if (entry.showTitle != entry.title) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      entry.showTitle,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colorScheme.outline,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  if (entry.ownerName != null) ...[
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        _controller.onPause();
+                        Get.toNamed('/member?mid=${entry.ownerId}');
+                      },
+                      child: Text('UP: ${entry.ownerName}'),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  GestureDetector(
+                    onTap: () => Utils.copyText(entry.bvid),
+                    child: Text(
+                      entry.bvid,
+                      style: TextStyle(color: colorScheme.secondary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
     });
   }
 }
