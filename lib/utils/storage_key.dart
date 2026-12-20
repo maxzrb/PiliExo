@@ -69,6 +69,7 @@ abstract final class SettingBoxKey {
       enableBackgroundPlay = 'enableBackgroundPlay',
       continuePlayInBackground = 'continuePlayInBackground',
       appRcmd = 'appRcmd',
+      rcmdLoadLimit = 'rcmdLoadLimit',
       appRcmdRatio = 'appRcmdRatio',
       appRcmdRatioPending = 'appRcmdRatioPending',
       enableSaveLastData = 'enableSaveLastData',

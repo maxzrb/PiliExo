@@ -365,6 +365,11 @@ abstract final class Pref {
   static String get banWordForZone =>
       _setting.get(SettingBoxKey.banWordForZone, defaultValue: '');
 
+  static int get rcmdLoadLimit {
+    final value = _setting.get(SettingBoxKey.rcmdLoadLimit);
+    return value is int && value > 0 ? value : 0;
+  }
+
   static int get appRcmdRatio {
     final legacyAppRcmd =
         _setting.get(SettingBoxKey.appRcmd, defaultValue: true) == true;

@@ -1,0 +1,6 @@
+{
+  "ids": [7, 8, 9, 10, 11], "limit": 2,
+  "events": ["refresh", "more", "refresh", "more", "filter"],
+  "patterns": [" a|b ", "(a|b)c", "x\\|z", "[a|b]", "a||b"],
+  "uids": "45, 6，7\n45"
+}

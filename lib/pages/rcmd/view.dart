@@ -41,11 +41,28 @@ class _RcmdPageState extends State<RcmdPage>
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: const .only(top: Style.cardSpace, bottom: 100),
+              padding: const .only(top: Style.cardSpace),
               sliver: Obx(
                 () => _buildBody(colorScheme, controller.loadingState.value),
               ),
             ),
+            Obx(() {
+              final data = controller.loadingState.value.dataOrNull;
+              return SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 100,
+                  child:
+                      Pref.rcmdLoadLimit > 0 && data != null && data.isNotEmpty
+                      ? Center(
+                          child: TextButton(
+                            onPressed: controller.onLoadMore,
+                            child: const Text('加载更多'),
+                          ),
+                        )
+                      : null,
+                ),
+              );
+            }),
           ],
         ),
       ),
@@ -71,7 +88,7 @@ class _RcmdPageState extends State<RcmdPage>
             ? SliverGrid.builder(
                 gridDelegate: gridDelegate,
                 itemBuilder: (context, index) {
-                  if (index == response.length - 1) {
+                  if (index == response.length - 1 && Pref.rcmdLoadLimit == 0) {
                     controller.onLoadMore();
                   }
                   if (controller.lastRefreshAt != null) {

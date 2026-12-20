@@ -1,6 +1,7 @@
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
+import 'package:PiliPlus/pages/setting/widgets/list_editor_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:PiliPlus/utils/recommend_mix.dart';
@@ -56,6 +57,14 @@ List<SettingsModel> get recommendSettings {
         setState();
         SmartDialog.showToast(changed ? '已保存，下次刷新生效' : '设置未改变');
       },
+    ),
+    getVideoFilterSelectModel(
+      title: '推荐单次加载上限',
+      key: SettingBoxKey.rcmdLoadLimit,
+      suffix: '条',
+      values: [0, 10, 20, 30],
+      isFilter: false,
+      zeroLabel: '不限制',
     ),
     SwitchModel(
       title: '保留首页推荐刷新',
@@ -196,47 +205,22 @@ SettingsModel _recommendAuthorList({
   leading: const Icon(Icons.person_outline),
   getSubtitle: () => '已添加 ${values().length} 位 UP 主',
   onTap: (context, refresh) async {
-    var input = values().join('\n');
-    final result = await showDialog<Set<int>>(
+    final items = await showDialog<List<String>>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: TextFormField(
-          autofocus: true,
-          initialValue: input,
-          minLines: 3,
-          maxLines: 6,
-          decoration: const InputDecoration(hintText: '输入 UID，用空格、逗号或换行分隔'),
-          onChanged: (value) => input = value,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () {
-              final ids = <int>{};
-              for (final value in input.split(RegExp(r'[\s,，]+'))) {
-                if (value.isEmpty) continue;
-                final id = int.tryParse(value);
-                if (id == null || id <= 0) {
-                  SmartDialog.showToast('UID 应为正整数');
-                  return;
-                }
-                ids.add(id);
-              }
-              Navigator.pop(context, ids);
-            },
-            child: const Text('保存'),
-          ),
-        ],
+      builder: (_) => ListEditorDialog(
+        title: title,
+        initialItems: values().map((id) => id.toString()).toList(),
+        allowEdit: false,
+        itemLabel: 'UP 主',
+        searchHint: '筛选 UID 或昵称',
+        hintText: '输入 UID，用空格、逗号或换行分隔',
       ),
     );
-    if (result != null) {
-      await GStorage.setting.put(key, result.toList());
-      onChanged(result);
-      refresh();
+    if (items != null) {
+      final ids = items.map(int.parse).toSet();
+      await GStorage.setting.put(key, ids.toList());
+      onChanged(ids);
+      if (context.mounted) refresh();
     }
   },
 );

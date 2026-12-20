@@ -1,5 +1,5 @@
-import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/models/common/enum_with_label.dart';
+import 'package:PiliPlus/pages/setting/widgets/list_editor_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/normal_item.dart';
 import 'package:PiliPlus/pages/setting/widgets/popup_item.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
@@ -223,57 +223,22 @@ SettingsModel getBanWordModel({
       }
       return subtitle;
     },
-    onTap: (context, setState) {
-      String editValue = banWord;
-      showDialog(
+    onTap: (context, setState) async {
+      final items = await showDialog<List<String>>(
         context: context,
-        builder: (context) => AlertDialog(
-          constraints: Style.dialogFixedConstraints,
-          title: Text(title),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('使用|隔开，如：尝试|测试'),
-              TextFormField(
-                autofocus: true,
-                initialValue: editValue,
-                textInputAction: TextInputAction.newline,
-                minLines: 1,
-                maxLines: 4,
-                onChanged: (value) => editValue = value,
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: Get.back,
-              child: Text(
-                '取消',
-                style: TextStyle(color: ColorScheme.of(context).outline),
-              ),
-            ),
-            TextButton(
-              child: const Text('保存'),
-              onPressed: () {
-                final RegExp rule;
-                try {
-                  rule = RegExp(editValue, caseSensitive: false);
-                } on FormatException {
-                  SmartDialog.showToast('关键词规则格式错误');
-                  return;
-                }
-                Get.back();
-                banWord = editValue;
-                setState();
-                onChanged(rule);
-                SmartDialog.showToast('已保存');
-                GStorage.setting.put(key, banWord);
-              },
-            ),
-          ],
+        builder: (_) => ListEditorDialog(
+          title: title,
+          initialItems: splitPatterns(banWord),
+          hintText: '输入正则表达式，如：尝试|测试',
+          itemLabel: '关键词',
         ),
       );
+      if (items == null) return;
+      banWord = items.join('|');
+      await GStorage.setting.put(key, banWord);
+      onChanged(RegExp(banWord, caseSensitive: false));
+      if (context.mounted) setState();
+      SmartDialog.showToast('已保存');
     },
   );
 }
@@ -286,6 +251,7 @@ SettingsModel getVideoFilterSelectModel({
   required List<int> values,
   int defaultValue = 0,
   bool isFilter = true,
+  String? zeroLabel,
   String? filterScope,
   ValueChanged<int>? onChanged,
 }) {
@@ -304,6 +270,7 @@ SettingsModel getVideoFilterSelectModel({
               }
               return subtitle;
             }
+            if (value == 0 && zeroLabel != null) return zeroLabel;
             return '当前$title:「$value${suffix ?? ""}」';
           }
         : null,
@@ -317,7 +284,16 @@ SettingsModel getVideoFilterSelectModel({
               (values
                     ..addIf(!values.contains(value), value)
                     ..sort())
-                  .map((e) => (e, suffix == null ? e.toString() : '$e $suffix'))
+                  .map(
+                    (e) => (
+                      e,
+                      e == 0 && zeroLabel != null
+                          ? zeroLabel
+                          : suffix == null
+                          ? e.toString()
+                          : '$e $suffix',
+                    ),
+                  )
                   .toList()
                 ..add((-1, '自定义')),
         ),

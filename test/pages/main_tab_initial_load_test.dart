@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/common/mine_tab_type.dart';
+import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/models/user/info.dart';
+import 'package:PiliPlus/pages/setting/widgets/list_editor_dialog.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
 import 'package:PiliPlus/pages/dynamics_tab/controller.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
@@ -23,12 +25,51 @@ void main() {
     directory = await Directory.systemTemp.createTemp('main-tab-load-');
     Hive.init(directory.path);
     GStorage.regAdapter();
+    GStorage.localCache = await Hive.openBox('localCache');
     GStorage.setting = await Hive.openBox('setting');
     GStorage.userInfo = await Hive.openBox<UserInfoData>('userInfo');
     await GStorage.setting.putAll({
       SettingBoxKey.enableSearchWord: true,
       SettingBoxKey.hideTopBar: false,
     });
+  });
+  test('推荐分批、规则切换及旧过滤格式', () async {
+    final sample = jsonDecode(
+      File('test/fixtures/recommend-batches.json').readAsStringSync(),
+    );
+    final reference = jsonDecode(
+      File('test/ref/fate/recommend-batches').readAsStringSync(),
+    );
+    final requests = <String>[];
+    final controller = _Recommendations(requests, List<int>.from(sample['ids']))
+      ..enableSaveLastData = false;
+    await GStorage.setting.put(SettingBoxKey.rcmdLoadLimit, sample['limit']);
+    final actual = <Object>[];
+    try {
+      for (final event in sample['events']) {
+        if (event == 'filter') {
+          await GStorage.setting.put(SettingBoxKey.minPlayForRcmd, 1);
+        }
+        await controller.queryData(event == 'refresh');
+        actual.add([
+          requests.length,
+          controller.loadingState.value.data!.map((e) => e.aid).toList(),
+        ]);
+      }
+      for (final pattern in sample['patterns']) {
+        actual.add(splitPatterns(pattern));
+      }
+      actual.add(splitUids(sample['uids']));
+      expect(actual, reference);
+      expect(() => splitUids('12,0'), throwsFormatException);
+      expect(validPattern('['), isFalse);
+    } finally {
+      controller.onClose();
+      await GStorage.setting.deleteAll([
+        SettingBoxKey.rcmdLoadLimit,
+        SettingBoxKey.minPlayForRcmd,
+      ]);
+    }
   });
   tearDownAll(() async {
     await Hive.close();
@@ -112,14 +153,17 @@ class _Home extends HomeController {
       Future.sync(() => requests.add('search'));
 }
 
+class _Video extends BaseRcmdVideoItemModel {}
+
 class _Recommendations extends RcmdController {
-  _Recommendations(this.requests);
+  _Recommendations(this.requests, [this.ids = const [42]]);
+  final List<int> ids;
   final List<String> requests;
 
   @override
-  Future<LoadingState<List<int>>> customGetData() async {
+  Future<LoadingState<List<BaseRcmdVideoItemModel>>> customGetData() async {
     requests.add('recommendations');
-    return const Success([42]);
+    return Success([for (final id in ids) _Video()..aid = id]);
   }
 }
 
