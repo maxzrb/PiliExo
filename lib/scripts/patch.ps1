@@ -94,9 +94,9 @@ $TextPainterPatch = "lib/scripts/text_painter.patch"
 
 $SliverPatch = "lib/scripts/sliver.patch"
 
-$RefreshIndicatorPatch = "lib/scripts/refresh_indicator.patch"
-
 $MediaQueryPatch = "lib/scripts/media_query.patch"
+
+$HeroPatch = "lib/scripts/hero.patch"
 
 # TODO: remove
 # https://github.com/flutter/flutter/issues/124078
@@ -140,8 +140,8 @@ $patches = @($ModalBarrierPatch, $TextSelectionPatch, $MouseCursorPatch,
             $SelectableRegionPatch, $EditableTextPatch, $TextFieldPatch,
             $ScrollPositionPatch, $ScrollablePatch, $ScrollableGesturePatch,
             $DraggableScrollableSheetPatch, $ScaffoldPatch, $TextPatch,
-            $TextPainterPatch, $SliverPatch, $RefreshIndicatorPatch,
-            $DoubleTapGesturePatch, $MediaQueryPatch)
+            $TextPainterPatch, $SliverPatch, $DoubleTapGesturePatch,
+            $MediaQueryPatch, $HeroPatch)
 
 switch ($platform.ToLower()) {
     "android" {
@@ -217,13 +217,13 @@ $TextFieldPatchMaterial = "lib/scripts/material/text_field.patch"
 
 $ScaffoldPatchMaterial = "lib/scripts/material/scaffold.patch"
 
-$RefreshIndicatorPatchMaterial = "lib/scripts/material/refresh_indicator.patch"
-
 $TabsPatchMaterial = "lib/scripts/material/tabs.patch"
 
+$HeroControllerPatchMaterial = "lib/scripts/material/hero_controller.patch"
+
 $patches_material = @($ModalBarrierPatchMaterial, $NavigationDrawerPatchMaterial, $PopupMenuPatchMaterial,
-                    $FABPatchMaterial, $TextFieldPatchMaterial, $ScaffoldPatchMaterial, $RefreshIndicatorPatchMaterial,
-                    $TabsPatchMaterial)
+                    $FABPatchMaterial, $TextFieldPatchMaterial, $ScaffoldPatchMaterial, $TabsPatchMaterial,
+                    $HeroControllerPatchMaterial)
 
 # Pub 缓存位置取决于执行脚本的宿主系统，而不是目标构建平台。
 # Android 构建也可能运行在 Windows 上，不能把 android 误当成 Unix 主机。

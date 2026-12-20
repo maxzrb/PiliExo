@@ -58,7 +58,7 @@ PiliExo 是基于 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) 的 Andr
 
 - 适用平台：Android（`arm64-v8a` / `armeabi-v7a`）
 - 上游同步：跟进 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) Android 端更新（当前至 `2.2.1`）
-- Flutter 工具链：`3.47.9`
+- Flutter 工具链：`3.50.3`
 
 ---
 
