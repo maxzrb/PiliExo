@@ -1,3 +1,5 @@
+import java.nio.file.FileSystems
+import java.nio.file.Files
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 allprojects {
@@ -28,6 +30,18 @@ subprojects {
 
 subprojects {
     afterEvaluate {
+        // 插件在配置阶段把校验过的原始 JAR 复制到构建目录。仅剔除输出副本里的
+        // 同名核心，保留事件循环和 JNI 助手，确保打包的是项目自带的 mpv。
+        if (project.name == "media_kit_libs_android_video") {
+            val output = project.layout.buildDirectory.dir("output").get().asFile
+            project.fileTree(output).matching { include("default-*.jar") }.forEach { jar ->
+                val abi = jar.name.removePrefix("default-").removeSuffix(".jar")
+                FileSystems.newFileSystem(jar.toPath(), emptyMap<String, Any>()).use { archive ->
+                    Files.deleteIfExists(archive.getPath("/lib/$abi/libmpv.so"))
+                }
+            }
+        }
+
         if (project.extensions.findByName("android") != null) {
             val androidExtension =
                 project.extensions.getByName("android") as com.android.build.gradle.BaseExtension

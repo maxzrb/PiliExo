@@ -4,8 +4,13 @@ import java.io.File
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** 固定输入/参考输出：PixelCopy 的 ARGB 颜色必须稳定编码为 RGBA8888。 */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE)
 class AmbientFrameEncodingTest {
     @Test
     fun encodesArgbColorsAsRgbaBytes() {
