@@ -182,6 +182,8 @@ abstract final class SettingBoxKey {
       silentDownImg = 'silentDownImg',
       showMemberShop = 'showMemberShop',
       enablePlayAll = 'enablePlayAll',
+      videoPaneRatio = 'videoPaneRatio',
+      enableTwoFingerDoubleTapDm = 'enableTwoFingerDoubleTapDm',
       enableTapDm = 'enableTapDm',
       setSystemBrightness = 'setSystemBrightness',
       downloadPath = 'downloadPath',

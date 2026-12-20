@@ -2,6 +2,22 @@ part of 'package:PiliPlus/pages/live_room/controller.dart';
 
 mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
   Timer? _liveTraceTimer;
+  int _traceGeneration = 0;
+  bool get ownsLivePlayback;
+
+  bool get _canTrace =>
+      !isClosed &&
+      ownsLivePlayback &&
+      plPlayerController.playerStatus.isPlaying;
+
+  void syncLiveTrace() {
+    if (_canTrace) {
+      _startLiveTraceTimer();
+    } else {
+      _stopLiveTraceTimer();
+    }
+  }
+
   LiveTraceReq? _liveTraceReq;
   LiveTraceResp? _liveTraceResp;
   int get _liveTraceInterval =>
@@ -47,7 +63,7 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
   }
 
   void _startLiveTraceTimer() {
-    if (_liveTraceReq == null || isClosed || _liveTraceTimer != null) {
+    if (_liveTraceReq == null || !_canTrace || _liveTraceTimer != null) {
       return;
     }
     _liveTraceReq!.seqId = 0; // reset
@@ -59,12 +75,17 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
   }
 
   void _stopLiveTraceTimer() {
+    _traceGeneration++;
     _liveTraceTimer?.cancel();
     _liveTraceTimer = null;
   }
 
   Future<void> _onLiveTrace([_]) async {
-    if (kDebugMode) logger.i('liveTraceReq: $_liveTraceReq');
+    if (!_canTrace) {
+      _stopLiveTraceTimer();
+      return;
+    }
+    final generation = _traceGeneration;
     final res = _liveTraceReq!.seqId == 0
         ? await LiveHttp.liveTraceE(
             traceReq: _liveTraceReq!,
@@ -75,7 +96,8 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
             traceResp: _liveTraceResp!,
             heartbeat: heartbeat,
           );
-    if (isClosed) return;
+    // 停播或切换房间后，旧请求不能重新启动心跳。
+    if (!_canTrace || generation != _traceGeneration) return;
     if (res case Success(:final response)) {
       if (kDebugMode) logger.i('liveTraceResp: $response');
       // update interval

@@ -29,6 +29,7 @@ import 'package:PiliPlus/pages/live_room/send_danmaku/view.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
+import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/live_startup_trace.dart';
 import 'package:PiliPlus/services/logger.dart' show logger;
@@ -100,15 +101,19 @@ class LiveRoomController extends GetxController
   @override
   final plPlayerController = PlPlayerController.getInstance(isLive: true);
 
-  void startService({bool startDM = true}) {
+  @override
+  bool get ownsLivePlayback => plPlayerController.isLive &&
+      PlPlayerController.playOwner == (tag: heroTag, type: null);
+
+  void startService({bool startTrace = true, bool startDM = true}) {
     _startLiveTimeTimer();
-    _startLiveTraceTimer();
+    if (startTrace) _startLiveTraceTimer();
     if (startDM) startLiveMsgStream();
   }
 
-  void stopService({bool stopDM = true}) {
+  void stopService({bool stopTrace = true, bool stopDM = true}) {
     _stopLiveTimeTimer();
-    _stopLiveTraceTimer();
+    if (stopTrace) _stopLiveTraceTimer();
     if (stopDM) stopLiveMsgStream();
   }
 

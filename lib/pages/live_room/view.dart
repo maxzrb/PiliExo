@@ -179,21 +179,28 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       await liveController.playerInit(autoplay: shouldPlay);
     }
     if (!mounted) return;
-    plPlayerController.addStatusLister(playerListener);
+    _covered = false;
+    liveController.syncLiveTrace();
   }
 
   @override
   void didPushNext() {
     removeObserverMobile(this);
-    plPlayerController.removeStatusLister(playerListener);
+    _covered = true;
     liveController
       ..danmakuController?.clear()
-      ..stopService()
+      ..stopService(stopTrace: false)
       ..isPlaying = plPlayerController.playerStatus.isPlaying;
     super.didPushNext();
   }
 
+  bool _covered = false;
+
   void playerListener(PlayerStatus status) {
+    if (_covered || !liveController.ownsLivePlayback) {
+      liveController.syncLiveTrace();
+      return;
+    }
     if (status.isPlaying) {
       liveController
         ..danmakuController?.resume()
@@ -208,6 +215,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   @override
   void dispose() {
     removeObserverMobile(this);
+    liveController.stopService();
     videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
     if (Platform.isAndroid && !plPlayerController.setSystemBrightness) {
       ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
@@ -231,11 +239,11 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       if (!plPlayerController.showDanmaku) {
         liveController
           ..refreshMsgIfNeeded()
-          ..startService(startDM: false);
+          ..startService(startTrace: false, startDM: false);
         plPlayerController.showDanmaku = true;
       }
     } else if (state == .paused) {
-      liveController.stopService(stopDM: false);
+      liveController.stopService(stopTrace: false, stopDM: false);
       plPlayerController
         ..showDanmaku = false
         ..danmakuController?.clear();

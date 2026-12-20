@@ -47,6 +47,7 @@ import 'package:PiliPlus/pages/video/reply/controller.dart';
 import 'package:PiliPlus/pages/video/reply/view.dart';
 import 'package:PiliPlus/pages/video/view_point/view.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
+import 'package:PiliPlus/pages/video/widgets/pane_resizer.dart';
 import 'package:PiliPlus/pages/video/widgets/intro_layout.dart';
 import 'package:PiliPlus/pages/video/widgets/player_focus.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -72,6 +73,7 @@ import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart';
@@ -146,6 +148,18 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   bool isShowing = true;
+  final _paneResizerKey = GlobalKey<VideoPaneResizerState>();
+
+  bool get _isPageRatioEnabled => mounted && isShowing && !isFullScreen &&
+      !videoDetailController.plPlayerController.isPipMode;
+
+  bool get _canAdjustPageRatio => _isPageRatioEnabled &&
+      (_paneResizerKey.currentState?.canAdjust ?? false);
+
+  void _showPageRatio() {
+    if (_canAdjustPageRatio) _paneResizerKey.currentState?.showRatioDialog();
+  }
+
 
   bool get isFullScreen => videoDetailController.plPlayerController
       .useFullscreenLayout(Size(maxWidth, maxHeight));
@@ -401,6 +415,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 离开当前页面时
   void didPushNext() {
     super.didPushNext();
+    _paneResizerKey.currentState?.cancelEditing();
     isShowing = false;
 
     removeObserverMobile(this);
@@ -1058,17 +1073,49 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (maxWidth >= 560) {
       width = maxWidth - clampDouble(maxWidth - width, 280, 425);
     }
-    final videoWidth = isFullScreen ? maxWidth : width;
-    final double height = width / Style.aspectRatio16x9;
-    final videoHeight = isFullScreen
-        ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
-        : height;
-    if (height > maxHeight) {
+    if (width / Style.aspectRatio16x9 > maxHeight) {
       return childSplit(Style.aspectRatio16x9, isFullScreen);
     }
-    final introHeight = maxHeight - height - padding.top;
     final showIntro =
         videoDetailController.isUgc && videoDetailController.showRelatedVideo;
+    final showSeason = _shouldShowSeasonPanel;
+    final tabCount = (videoDetailController.isFileSource || showIntro ? 1 : 0) +
+        (videoDetailController.showReply ? 1 : 0) + (showSeason ? 1 : 0);
+    final textScale = max(1.0, MediaQuery.textScalerOf(context).scale(13) / 13);
+    return VideoPaneResizer(
+      key: _paneResizerKey,
+      enabled: _isPageRatioEnabled,
+      automaticWidth: width,
+      minRightWidth: max(320, tabCount * 96.0 + 116) * textScale,
+      hasIntro: !videoDetailController.isFileSource,
+      readRatio: () => Pref.videoPaneRatio,
+      saveRatio: Pref.saveVideoPaneRatio,
+      onSaveError: () => SmartDialog.showToast('页面比例保存失败，请重试'),
+      builder: (width, size, gap, divider) => _buildLandscapePanes(
+        isFullScreen: isFullScreen,
+        width: width,
+        size: size,
+        gap: gap,
+        divider: divider,
+        showIntro: showIntro,
+        showSeason: showSeason,
+      ),
+    );
+  }
+
+  Widget _buildLandscapePanes({
+    required bool isFullScreen,
+    required double width,
+    required Size size,
+    required double gap,
+    required Widget divider,
+    required bool showIntro,
+    required bool showSeason,
+  }) {
+    final videoWidth = isFullScreen ? size.width : width;
+    final height = width / Style.aspectRatio16x9;
+    final videoHeight = isFullScreen ? size.height : height;
+    final introHeight = max(0.0, size.height - height);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1099,11 +1146,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
               ),
           ],
         ),
+        divider,
         Offstage(
           offstage: isFullScreen,
           child: SizedBox(
-            width: maxWidth - width - padding.horizontal,
-            height: maxHeight - padding.top,
+            width: max(0.0, size.width - width - gap),
+            height: size.height,
             child: MiniScaffold(
               key: videoDetailController.childKey,
               body: Column(
@@ -1136,7 +1184,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                             ),
                           ),
                         if (videoDetailController.showReply) videoReplyPanel(),
-                        if (_shouldShowSeasonPanel) seasonPanel,
+                        if (showSeason) seasonPanel,
                       ],
                     ),
                   ),
@@ -1325,6 +1373,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       shadows: shadows,
     ),
     itemBuilder: (BuildContext context) => <PopupMenuEntry>[
+      if (_canAdjustPageRatio)
+        PopupMenuItem(onTap: _showPageRatio, child: const Text('页面比例')),
       PopupMenuItem(
         onTap: introController.viewLater,
         child: const Text('稍后再看'),
@@ -1432,6 +1482,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             videoDetailController: videoDetailController,
             introController: introController,
             headerControl: HeaderControl(
+              canAdjustPageRatio: () => _canAdjustPageRatio,
+              onAdjustPageRatio: _showPageRatio,
               key: videoDetailController.headerCtrKey,
               isPortrait: isPortrait,
               controller: videoDetailController.plPlayerController,
