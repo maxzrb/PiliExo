@@ -3,7 +3,10 @@
 all-reference-frames demand=180 drop=66.7% RRRRRRRRR release=0.0%
 distribute-one-third demand=90 drop=33.3% NNDNNDNND release=0.0%
 codec-meets-demand demand=72 drop=0.0% NNNNNNNNN release=0.0%
-short-startup-sample demand=180 drop=0.0% NNNNNNNNN release=0.0%
+short-startup-sample demand=180 drop=66.7% NDNDDNDDN release=0.0%
+startup-before-eight-outputs demand=180 drop=0.0% NNNNNNNNN release=0.0%
+startup-before-min-time demand=90 drop=0.0% NNNNNNNNN release=0.0%
+startup-with-eight-outputs demand=90 drop=28.9% NNNDNNDNN release=0.0%
 audio-clock-not-late demand=180 drop=0.0% NNNNNNNNN release=0.0%
 codec-starved demand=180 drop=0.0% NNNNNNNNN release=0.0%
 ordinary-playback demand=-60 drop=0.0% NNNNNNNNN release=0.0%
@@ -41,3 +44,13 @@ hevc-length4-reference keep
 hevc-length4-parameter-set keep
 hevc-length4-mixed-reference keep
 hevc-length4-malformed keep
+hevc-hvcc-filtered-nonref eligible
+hevc-hvcc-filtered-mixed keep
+hevc-hvcc-filtered-vps keep
+h264-avcc-filtered-nonref eligible
+h264-avcc-filtered-key keep
+h264-avcc-filtered-reference keep
+measured-4k30-steady drop=33.3%
+measured-4k30-six-frames-late drop=41.2%
+measured-4k30-bounded-catchup drop=46.7%
+decoder-has-spare-capacity drop=0.0%

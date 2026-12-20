@@ -16,7 +16,7 @@ index f483ccc8e8d8b70f4daf9f1e2c26aa54b80e3fd5..25cb8ca495ef5c770c7045ce60e93eea
      p->chunksize = p->size;
      p->chunk = talloc_size(ao, p->size);
 diff --git a/filters/f_decoder_wrapper.c b/filters/f_decoder_wrapper.c
-index 4a2a3e4a185b967b67e6ce82e3cb13bdcccdadc6..a1c9965cf0ed0d8e485a21bb2d0cbe769d1b1c8d 100644
+index 4a2a3e4a185b967b67e6ce82e3cb13bdcccdadc6..6e0a4107e4f28edb00a3488a4daf5fbc44c57aa7 100644
 --- a/filters/f_decoder_wrapper.c
 +++ b/filters/f_decoder_wrapper.c
 @@ -233,6 +233,9 @@ struct priv {
@@ -29,7 +29,7 @@ index 4a2a3e4a185b967b67e6ce82e3cb13bdcccdadc6..a1c9965cf0ed0d8e485a21bb2d0cbe76
      int dropped_frames; // total frames _probably_ dropped
      int extra_hw_frames; // extra surfaces retained outside the decoder
  
-@@ -565,6 +568,16 @@ void mp_decoder_wrapper_set_frame_drops(struct mp_decoder_wrapper *d, int num)
+@@ -565,6 +568,18 @@ void mp_decoder_wrapper_set_frame_drops(struct mp_decoder_wrapper *d, int num)
      mp_mutex_unlock(&p->cache_lock);
  }
  
@@ -38,6 +38,8 @@ index 4a2a3e4a185b967b67e6ce82e3cb13bdcccdadc6..a1c9965cf0ed0d8e485a21bb2d0cbe76
 +{
 +    struct priv *p = d->f->priv;
 +    mp_mutex_lock(&p->cache_lock);
++    // 从 decoder 切回 vo 后播放器不会再更新解码丢帧数，切速时清掉旧请求。
++    p->attempt_framedrops = 0;
 +    p->pending_operating_rate = rate;
 +    mp_mutex_unlock(&p->cache_lock);
 +}
@@ -46,24 +48,27 @@ index 4a2a3e4a185b967b67e6ce82e3cb13bdcccdadc6..a1c9965cf0ed0d8e485a21bb2d0cbe76
  int mp_decoder_wrapper_get_frames_dropped(struct mp_decoder_wrapper *d)
  {
      struct priv *p = d->f->priv;
-@@ -1005,7 +1018,16 @@ static void feed_packet(struct priv *p)
+@@ -1005,7 +1020,19 @@ static void feed_packet(struct priv *p)
          mp_mutex_lock(&p->cache_lock);
          if (p->attempt_framedrops)
              framedrop_type = 1;
 +#if HAVE_ANDROID
++        int backlog = p->attempt_framedrops;
 +        int operating_rate = p->pending_operating_rate;
 +        p->pending_operating_rate = 0;
 +#endif
          mp_mutex_unlock(&p->cache_lock);
 +#if HAVE_ANDROID
 +        // 只在解码线程设置参数，播放器线程不等待 MediaCodec 的回执。
++        if (p->header->type == STREAM_VIDEO)
++            p->decoder->control(p->decoder->f, VDCTRL_SET_VIDEO_BACKLOG, &backlog);
 +        if (operating_rate != 0)
 +            p->decoder->control(p->decoder->f, VDCTRL_SET_OPERATING_RATE, &operating_rate);
 +#endif
  
          if (start_pts != MP_NOPTS_VALUE && packet && p->play_dir > 0 &&
              packet->pts < start_pts - .005 && !p->has_broken_packet_pts)
-@@ -1108,13 +1130,20 @@ static void read_frame(struct priv *p)
+@@ -1108,13 +1135,20 @@ static void read_frame(struct priv *p)
      if (!frame.type)
          return;
  
@@ -86,7 +91,7 @@ index 4a2a3e4a185b967b67e6ce82e3cb13bdcccdadc6..a1c9965cf0ed0d8e485a21bb2d0cbe76
      mp_mutex_unlock(&p->cache_lock);
  
 diff --git a/filters/f_decoder_wrapper.h b/filters/f_decoder_wrapper.h
-index b39d3f5f2a90dc65187084a0c4c4563102b215e1..493fa5024388a933aeb4731be6bc70e63eca30ce 100644
+index b39d3f5f2a90dc65187084a0c4c4563102b215e1..4c7f66acd683f2cecf167af05d4660ccfc39b0b0 100644
 --- a/filters/f_decoder_wrapper.h
 +++ b/filters/f_decoder_wrapper.h
 @@ -49,6 +49,9 @@ void mp_decoder_wrapper_set_extra_hw_frames(struct mp_decoder_wrapper *d, int n)
@@ -99,11 +104,12 @@ index b39d3f5f2a90dc65187084a0c4c4563102b215e1..493fa5024388a933aeb4731be6bc70e6
  int mp_decoder_wrapper_get_frames_dropped(struct mp_decoder_wrapper *d);
  
  double mp_decoder_wrapper_get_container_fps(struct mp_decoder_wrapper *d);
-@@ -81,6 +84,11 @@ enum dec_ctrl {
+@@ -81,6 +84,12 @@ enum dec_ctrl {
      // int*: extra hw surfaces retained
      VDCTRL_SET_EXTRA_HW_FRAMES,
      VDCTRL_CHECK_FORCED_EOF,
 +#if HAVE_ANDROID
++    VDCTRL_SET_VIDEO_BACKLOG, // int*：音频领先的源帧数
 +    VDCTRL_SET_OPERATING_RATE,
 +    // int*：取走并清零本采样区间的主动非参考帧跳过数。
 +    VDCTRL_TAKE_NONREF_DROPS,
@@ -460,10 +466,10 @@ index 0000000000000000000000000000000000000000..b6916163fa6bb4ed9022a2c8ca92bc6e
 +#endif
 diff --git a/player/piliexo_late_drop.h b/player/piliexo_late_drop.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4dcdf1c5e2364cbaf07d177573f222212a227d49
+index 0000000000000000000000000000000000000000..fdd19bb60e7597abbd11c6ec432950942287c4c4
 --- /dev/null
 +++ b/player/piliexo_late_drop.h
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,91 @@
 +#ifndef MPV_PILIEXO_LATE_DROP_H
 +#define MPV_PILIEXO_LATE_DROP_H
 +
@@ -471,11 +477,13 @@ index 0000000000000000000000000000000000000000..4dcdf1c5e2364cbaf07d177573f22221
 +#include <stdint.h>
 +
 +#define PILIEXO_RELEASE_NS INT64_C(250000000)
-+#define PILIEXO_VO_RECOVERY_MAX_NS INT64_C(3000000000)
++#define PILIEXO_VO_STALL_NS INT64_C(3000000000)
 +
 +struct piliexo_video_speed_transition {
 +    double speed;
 +    int64_t release_ns;
++    int64_t progress_ns;
++    double progress_av;
 +    bool vo_recovered;
 +};
 +
@@ -486,6 +494,7 @@ index 0000000000000000000000000000000000000000..4dcdf1c5e2364cbaf07d177573f22221
 +    if (s->speed == speed)
 +        return false;
 +    s->release_ns = s->speed > 1.01 && speed < s->speed ? now : 0;
++    s->progress_ns = 0;
 +    s->vo_recovered = false;
 +    s->speed = speed;
 +    return s->release_ns > 0;
@@ -513,8 +522,15 @@ index 0000000000000000000000000000000000000000..4dcdf1c5e2364cbaf07d177573f22221
 +    int64_t elapsed = now - s->release_ns;
 +    if (elapsed < PILIEXO_RELEASE_NS)
 +        return false;
-+    s->vo_recovered = elapsed >= PILIEXO_VO_RECOVERY_MAX_NS ||
-+                      (av_difference >= -0.050 && av_difference <= 0.050);
++    // 视频仍在追近时，按上次有效进展计时。过早恢复 VO 会把送显压到约 10fps。
++    if (av_difference > 0.050 &&
++        (!s->progress_ns || s->progress_av - av_difference >= 0.050)) {
++        s->progress_ns = now;
++        s->progress_av = av_difference;
++    }
++    int64_t last_progress = s->progress_ns ? s->progress_ns : s->release_ns;
++    s->vo_recovered = (av_difference >= -0.050 && av_difference <= 0.050) ||
++                      now - last_progress >= PILIEXO_VO_STALL_NS;
 +    return s->vo_recovered;
 +}
 +
@@ -845,14 +861,19 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..98b4429178e91e9d021eefc696907cdf
      // The frames were shifted down; "initialize" the new first entry.
      if (mpctx->num_next_frames >= 1)
 diff --git a/video/decode/vd_lavc.c b/video/decode/vd_lavc.c
-index 2eb993336360011cd9790dacc266ad9f994dc5f8..6b0b41e58b9f40e15c7d23f3cb5256edee0ccb4b 100644
+index 2eb993336360011cd9790dacc266ad9f994dc5f8..41098baa36dc6f3b719ac1e5ddc9c320499f3a0f 100644
 --- a/video/decode/vd_lavc.c
 +++ b/video/decode/vd_lavc.c
-@@ -1425,6 +1425,24 @@ static int control(struct mp_filter *vd, enum dec_ctrl cmd, void *arg)
+@@ -1425,6 +1425,29 @@ static int control(struct mp_filter *vd, enum dec_ctrl cmd, void *arg)
  {
      vd_ffmpeg_ctx *ctx = vd->priv;
      switch (cmd) {
 +#if HAVE_ANDROID
++    case VDCTRL_SET_VIDEO_BACKLOG:
++        if (ctx->use_hwdec && ctx->avctx && ctx->avctx->priv_data)
++            av_opt_set_int(ctx->avctx->priv_data, "piliexo_video_backlog",
++                           *(int *)arg, 0);
++        return CONTROL_TRUE;
 +    case VDCTRL_SET_OPERATING_RATE:
 +        if (ctx->avctx && ctx->avctx->priv_data)
 +            av_opt_set_int(ctx->avctx->priv_data, "piliexo_live_operating_rate",

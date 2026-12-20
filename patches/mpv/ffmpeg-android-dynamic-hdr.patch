@@ -89,10 +89,10 @@ index 18d07964453416d654b7f6778dca5484ef899d72..1a3dba4d9c9f3b3ec9fca4a1dab3d251
  
  static inline char *ff_AMediaCodec_getName(FFAMediaCodec *codec)
 diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
-index 0551370a544022def879397e4913318bee19ebe2..e80987d69176b2c4cb80c2ccf9d690d5908352fe 100644
+index 0551370a544022def879397e4913318bee19ebe2..a4413924d8ef96ad0c8dbdd6d3185bddb2c8690f 100644
 --- a/libavcodec/mediacodecdec.c
 +++ b/libavcodec/mediacodecdec.c
-@@ -27,10 +27,12 @@
+@@ -27,13 +27,16 @@
  
  #include "libavutil/avassert.h"
  #include "libavutil/common.h"
@@ -105,7 +105,11 @@ index 0551370a544022def879397e4913318bee19ebe2..e80987d69176b2c4cb80c2ccf9d690d5
  #include "libavutil/internal.h"
  
  #include "avcodec.h"
-@@ -44,7 +46,9 @@
++#include "bsf.h"
+ #include "codec_internal.h"
+ #include "decode.h"
+ #include "h264_parse.h"
+@@ -44,7 +47,9 @@
  #include "internal.h"
  #include "jni.h"
  #include "mediacodec_wrapper.h"
@@ -115,10 +119,11 @@ index 0551370a544022def879397e4913318bee19ebe2..e80987d69176b2c4cb80c2ccf9d690d5
  
  typedef struct MediaCodecContext {
  
-@@ -59,7 +63,15 @@ typedef struct MediaCodecContext {
+@@ -59,7 +64,16 @@ typedef struct MediaCodecContext {
  
      int use_ndk_codec;
      // Ref. MediaFormat KEY_OPERATING_RATE
++    int piliexo_video_backlog;
 +    int piliexo_live_operating_rate;
 +    struct piliexo_decode_budget drop_budget;
 +    int attempted_operating_rate;
@@ -131,7 +136,7 @@ index 0551370a544022def879397e4913318bee19ebe2..e80987d69176b2c4cb80c2ccf9d690d5
  } MediaCodecContext;
  
  static av_cold int mediacodec_decode_close(AVCodecContext *avctx)
-@@ -349,6 +361,36 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
+@@ -349,6 +363,36 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
  #if CONFIG_HEVC_MEDIACODEC_DECODER
      case AV_CODEC_ID_HEVC:
          codec_mime = "video/hevc";
@@ -168,7 +173,7 @@ index 0551370a544022def879397e4913318bee19ebe2..e80987d69176b2c4cb80c2ccf9d690d5
  
          ret = hevc_set_extradata(avctx, format);
          if (ret < 0)
-@@ -488,6 +530,179 @@ done:
+@@ -488,6 +532,180 @@ done:
      return ret;
  }
  
@@ -187,11 +192,14 @@ index 0551370a544022def879397e4913318bee19ebe2..e80987d69176b2c4cb80c2ccf9d690d5
 +    return NULL;
 +}
 +
-+/* MP4/MOV 的 AVC/HEVC 配置记录明确给出 NAL 长度字段宽度。 */
++// ff_decode_get_packet 返回过滤后的包。原 avcC/hvcC 可能仍留在 avctx，
++// 只有过滤器输出参数才能说明当前包是否还使用长度前缀。
 +static int piliexo_nal_length_size(const AVCodecContext *avctx)
 +{
-+    const uint8_t *extra = avctx->extradata;
-+    int size = avctx->extradata_size;
++    const AVBSFContext *bsf = avctx->internal ? avctx->internal->bsf : NULL;
++    const AVCodecParameters *out = bsf ? bsf->par_out : NULL;
++    const uint8_t *extra = out ? out->extradata : avctx->extradata;
++    int size = out ? out->extradata_size : avctx->extradata_size;
 +
 +    if (!extra)
 +        return 0;
@@ -307,9 +315,7 @@ index 0551370a544022def879397e4913318bee19ebe2..e80987d69176b2c4cb80c2ccf9d690d5
 +/*
 + * 判断一个 H.264/HEVC 访问单元是否只包含非参考画面。
 + *
-+ * DASH/fMP4 在进入 h264/hevc_mp4toannexb 位流过滤器前是长度前缀格式，
-+ * 而 MPEG-TS 等输入直接是 Annex B，两条路线都必须识别。调用方已确认当前
-+ * 迟到且有丢帧额度。只丢弃整个 AU，避免把多 slice 画面拆坏；带参数集、
++ * 调用方已确认当前迟到且有丢帧额度。只丢弃整个 AU，避免把多 slice 画面拆坏；带参数集、
 + * 关键帧或混合参考画面的 AU 一律保留。
 + */
 +static int piliexo_should_drop_nonref_au(AVCodecContext *avctx,
@@ -348,7 +354,7 @@ index 0551370a544022def879397e4913318bee19ebe2..e80987d69176b2c4cb80c2ccf9d690d5
  static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
  {
      MediaCodecContext *s = avctx->priv_data;
-@@ -502,8 +717,19 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+@@ -502,8 +720,19 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
          }
      }
  
@@ -369,7 +375,7 @@ index 0551370a544022def879397e4913318bee19ebe2..e80987d69176b2c4cb80c2ccf9d690d5
      if (ret != AVERROR(EAGAIN))
          return ret;
  
-@@ -514,7 +740,7 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+@@ -514,7 +743,7 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
              index = ff_AMediaCodec_dequeueInputBuffer(s->ctx->codec, 0);
              if (index < 0) {
                  /* no space, block for an output frame to appear */
@@ -378,7 +384,7 @@ index 0551370a544022def879397e4913318bee19ebe2..e80987d69176b2c4cb80c2ccf9d690d5
                  /* Try again if both input port and output port return EAGAIN.
                   * If no data is consumed and no frame in output, it can make
                   * both avcodec_send_packet() and avcodec_receive_frame()
-@@ -555,6 +781,14 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+@@ -555,6 +784,14 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
  
          /* fetch new packet or eof */
          ret = ff_decode_get_packet(avctx, &s->buffered_pkt);
@@ -393,12 +399,12 @@ index 0551370a544022def879397e4913318bee19ebe2..e80987d69176b2c4cb80c2ccf9d690d5
          if (ret == AVERROR_EOF) {
              AVPacket null_pkt = { 0 };
              ret = ff_mediacodec_dec_send(avctx, s->ctx, &null_pkt, true);
-@@ -566,6 +800,20 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+@@ -566,6 +803,20 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
          } else if (ret < 0) {
              return ret;
          }
 +        if (avctx->skip_frame >= AVDISCARD_NONREF &&
-+            piliexo_decode_budget_due(&s->drop_budget) &&
++            piliexo_decode_budget_due(&s->drop_budget, s->piliexo_video_backlog) &&
 +            piliexo_should_drop_nonref_au(avctx, &s->buffered_pkt)) {
 +            piliexo_decode_budget_drop(&s->drop_budget);
 +            s->piliexo_nonref_drops++;
@@ -414,7 +420,7 @@ index 0551370a544022def879397e4913318bee19ebe2..e80987d69176b2c4cb80c2ccf9d690d5
      }
  
      return AVERROR(EAGAIN);
-@@ -574,8 +822,13 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+@@ -574,8 +825,14 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
  static void mediacodec_decode_flush(AVCodecContext *avctx)
  {
      MediaCodecContext *s = avctx->priv_data;
@@ -425,15 +431,18 @@ index 0551370a544022def879397e4913318bee19ebe2..e80987d69176b2c4cb80c2ccf9d690d5
      av_packet_unref(&s->buffered_pkt);
 +    s->drop_budget = (struct piliexo_decode_budget){0};
 +    s->piliexo_nonref_drops = 0;
++    s->piliexo_video_backlog = 0;
  
      ff_mediacodec_dec_flush(avctx, s->ctx);
  }
-@@ -598,10 +851,20 @@ static const AVCodecHWConfigInternal *const mediacodec_hw_configs[] = {
+@@ -598,10 +855,22 @@ static const AVCodecHWConfigInternal *const mediacodec_hw_configs[] = {
  static const AVOption ff_mediacodec_vdec_options[] = {
      { "delay_flush", "Delay flush until hw output buffers are returned to the decoder",
                       OFFSET(delay_flush), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
 +    { "piliexo_live_operating_rate", "Running decoder operating-rate hint",
 +                   OFFSET(piliexo_live_operating_rate), AV_OPT_TYPE_INT, {.i64 = 0}, -24000, 24000, VD },
++    { "piliexo_video_backlog", "Late source frames pending at video output",
++                   OFFSET(piliexo_video_backlog), AV_OPT_TYPE_INT, {.i64 = 0}, 0, INT_MAX, VD },
 +    { "piliexo_nonref_drops", "Internal count of non-reference access units skipped before decoding",
 +                   OFFSET(piliexo_nonref_drops), AV_OPT_TYPE_INT, {.i64 = 0}, 0, INT_MAX, VD },
      { "ndk_codec", "Use MediaCodec from NDK",
@@ -464,10 +473,10 @@ index 4fe89982da9cc04dd786c2fa71ee5f156941ec74..8179f77cdb3cf66a33f73e4e06b8e35e
      }
 diff --git a/libavcodec/piliexo_decode_budget.h b/libavcodec/piliexo_decode_budget.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..6fd4d6fb0dd390ee1832b4c7e8d1a67e1f6458cb
+index 0000000000000000000000000000000000000000..02024cad5bba2076ee0b2a3991f49cdb43b83718
 --- /dev/null
 +++ b/libavcodec/piliexo_decode_budget.h
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,82 @@
 +#ifndef AVCODEC_PILIEXO_DECODE_BUDGET_H
 +#define AVCODEC_PILIEXO_DECODE_BUDGET_H
 +
@@ -478,7 +487,7 @@ index 0000000000000000000000000000000000000000..6fd4d6fb0dd390ee1832b4c7e8d1a67e
 +    int demand;
 +    int decoded;
 +    int64_t sample_start_us;
-+    double fraction;
++    double capacity;
 +    double credit;
 +};
 +
@@ -504,24 +513,41 @@ index 0000000000000000000000000000000000000000..6fd4d6fb0dd390ee1832b4c7e8d1a67e
 +    }
 +
 +    b->decoded += decoded;
-+    if (elapsed < 500000)
++    // 首次持续迟到时，先用至少八帧做短窗估计，避免等满半秒才开始减负。
++    // 后续使用完整窗口，避免单次调度抖动反复改变稳态额度。
++    if (elapsed < 500000) {
++        if (b->capacity == 0 && elapsed >= 125000 && b->decoded >= 8)
++            b->capacity = b->decoded * 1000000.0 / elapsed;
 +        return;
++    }
 +
 +    // 有持续迟到反馈时才测容量。几乎没有输出的窗口可能是断供，不据此增加丢帧。
 +    if (b->decoded >= 5) {
-+        double capacity = b->decoded * 1000000.0 / elapsed;
-+        b->fraction = capacity < demand ? 1 - capacity / demand : 0;
++        b->capacity = b->decoded * 1000000.0 / elapsed;
 +    }
 +    b->sample_start_us = now_us;
 +    b->decoded = 0;
 +}
 +
-+// 按所有输入帧累计额度。遇到参考帧只暂存额度，最多延期补偿两帧。
-+static inline bool piliexo_decode_budget_due(struct piliexo_decode_budget *b)
++// 按半秒内消化积压折算输入需求，追赶增量最多为目标帧率的四分之一。
++// 每包重算，追上后立即撤掉额外额度，不把追赶目标写进硬件 operating-rate。
++static inline double piliexo_decode_drop_fraction(const struct piliexo_decode_budget *b,
++                                                  int backlog)
 +{
-+    if (b->fraction <= 0)
++    if (b->capacity <= 0 || b->demand <= 0)
++        return 0;
++    double extra = 2.0 * backlog;
++    double target = b->demand + (extra < b->demand * 0.25 ? extra : b->demand * 0.25);
++    return b->capacity < target ? 1 - b->capacity / target : 0;
++}
++
++// 按所有输入帧累计额度。遇到参考帧只暂存额度，最多延期补偿两帧。
++static inline bool piliexo_decode_budget_due(struct piliexo_decode_budget *b, int backlog)
++{
++    double fraction = piliexo_decode_drop_fraction(b, backlog);
++    if (fraction <= 0)
 +        return false;
-+    b->credit += b->fraction;
++    b->credit += fraction;
 +    if (b->credit > 2)
 +        b->credit = 2;
 +    return b->credit >= 1;

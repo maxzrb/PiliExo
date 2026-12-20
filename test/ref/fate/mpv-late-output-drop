@@ -32,6 +32,9 @@ texture-steady-1x-keeps-drop-policy 11
 texture-release-protects-first-quarter-second 00
 texture-release-resumes-when-synced 01
 texture-release-waits-for-audio-clock 00
+texture-release-still-late-at-timeout 00
+texture-release-sync-after-long-backlog 01
+texture-release-stalled-clock 01
 texture-release-recovery-is-bounded 01
 texture-drop-does-not-rearm-on-clock-jitter 11
 texture-release-to-1_25x 01

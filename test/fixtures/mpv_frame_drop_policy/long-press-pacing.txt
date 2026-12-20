@@ -4,6 +4,9 @@ v all-reference-frames 60 3 1 30 500 RRRRRRRRR
 v distribute-one-third 30 3 1 30 500 NNNNNNNNN
 v codec-meets-demand 24 3 1 36 500 NNNNNNNNN
 v short-startup-sample 60 3 1 18 300 NNNNNNNNN
+v startup-before-eight-outputs 60 3 1 7 125 NNNNNNNNN
+v startup-before-min-time 30 3 1 8 100 NNNNNNNNN
+v startup-with-eight-outputs 30 3 1 8 125 NNNNNNNNN
 v audio-clock-not-late 60 3 0 30 500 NNNNNNNNN
 v codec-starved 60 3 1 2 500 NNNNNNNNN
 v ordinary-playback 60 1 1 10 500 NNNNNNNNN
@@ -41,3 +44,13 @@ x hevc-length4-reference hevc 4 0 000000020201aa
 x hevc-length4-parameter-set hevc 4 0 000000022001aa
 x hevc-length4-mixed-reference hevc 4 0 000000030001aa000000030201bb
 x hevc-length4-malformed hevc 4 0 000000050001aa
+b hevc-hvcc-filtered-nonref hevc 4 0 000000010001aa
+b hevc-hvcc-filtered-mixed hevc 4 0 000000010001aa000000010201bb
+b hevc-hvcc-filtered-vps hevc 4 0 000000014001aa000000010001bb
+b h264-avcc-filtered-nonref h264 2 0 0000000101ab
+b h264-avcc-filtered-key h264 4 1 0000000101ab
+b h264-avcc-filtered-reference h264 4 0 0000000141ab
+c measured-4k30-steady 90 60 0
+c measured-4k30-six-frames-late 90 60 6
+c measured-4k30-bounded-catchup 90 60 60
+c decoder-has-spare-capacity 90 120 12

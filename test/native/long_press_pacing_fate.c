@@ -8,7 +8,18 @@
 enum { AV_CODEC_ID_H264, AV_CODEC_ID_HEVC, AV_PKT_FLAG_KEY = 1 };
 enum { AV_PKT_DATA_NEW_EXTRADATA };
 typedef struct {
+    uint8_t *extradata;
+    int extradata_size;
+} AVCodecParameters;
+typedef struct {
+    AVCodecParameters *par_out;
+} AVBSFContext;
+typedef struct {
+    AVBSFContext *bsf;
+} AVCodecInternal;
+typedef struct {
     int codec_id;
+    AVCodecInternal *internal;
     uint8_t *extradata;
     int extradata_size;
 } AVCodecContext;
@@ -78,9 +89,10 @@ int main(void)
             piliexo_decode_budget_measure(&budget, demand, started + elapsed,
                                           late, false);
 
-            printf("%s demand=%d drop=%.1f%% ", name, demand, budget.fraction * 100);
+            printf("%s demand=%d drop=%.1f%% ", name, demand,
+                   piliexo_decode_drop_fraction(&budget, 0) * 100);
             for (const char *frame = frames; *frame; frame++) {
-                if (piliexo_decode_budget_due(&budget) && *frame == 'N') {
+                if (piliexo_decode_budget_due(&budget, 0) && *frame == 'N') {
                     piliexo_decode_budget_drop(&budget);
                     putchar('D');
                 } else {
@@ -89,7 +101,18 @@ int main(void)
             }
             piliexo_decode_budget_measure(&budget, -demand, started + elapsed + 1,
                                           true, false);
-            printf(" release=%.1f%%\n", budget.fraction * 100);
+            printf(" release=%.1f%%\n", piliexo_decode_drop_fraction(&budget, 0) * 100);
+        } else if (operation == 'c') {
+            int demand, capacity, backlog;
+            if (scanf("%d %d %d", &demand, &capacity, &backlog) != 3)
+                return 1;
+            struct piliexo_decode_budget budget = {.demand = demand};
+            piliexo_decode_budget_measure(&budget, demand, 1000000, true, false);
+            for (int n = 1; n <= capacity; n++)
+                piliexo_decode_budget_measure(&budget, demand, 1000000 + n * 1000000 / capacity,
+                                              true, true);
+            printf("%s drop=%.1f%%\n", name,
+                   piliexo_decode_drop_fraction(&budget, backlog) * 100);
         } else if (operation == 'a') {
             struct piliexo_audio_clock audio = {0};
             double old_ms, old_rate, new_ms, new_rate, queued_ms, written_ms;
@@ -130,7 +153,7 @@ int main(void)
             };
             printf("%s %s\n", name,
                    piliexo_should_drop_nonref_au(&ctx, &pkt) ? "eligible" : "keep");
-        } else if (operation == 'x') {
+        } else if (operation == 'x' || operation == 'b') {
             char codec[5], hex[120];
             int length_size, flags;
             uint8_t data[60];
@@ -150,7 +173,16 @@ int main(void)
                 extradata_size = 5;
                 extradata[4] = 0xfc | (length_size - 1);
             }
+            // b 样本保留 MP4 配置，但包和过滤器输出参数已是 Annex B。
+            uint8_t annexb[] = {0, 0, 0, 1};
+            AVCodecParameters output = {
+                .extradata = operation == 'b' ? annexb : extradata,
+                .extradata_size = operation == 'b' ? 4 : extradata_size,
+            };
+            AVBSFContext filter = {.par_out = &output};
+            AVCodecInternal internal = {.bsf = &filter};
             AVCodecContext ctx = {
+                .internal = &internal,
                 .codec_id = hevc ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264,
                 .extradata = extradata,
                 .extradata_size = extradata_size,
