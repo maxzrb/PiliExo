@@ -343,7 +343,7 @@ class _SavePanelState extends State<SavePanel> {
     replyItem: i,
     replyLevel: 0,
     upMid: widget.upMid,
-    needDivider: divider,
+    needsDivider: divider,
   );
 
   @override

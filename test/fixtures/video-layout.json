@@ -1,0 +1,7 @@
+[
+  [360, 600, false, true],
+  [530, 600, false, true],
+  [720, 400, false, true],
+  [760, 400, true, true],
+  [760, 400, true, false]
+]

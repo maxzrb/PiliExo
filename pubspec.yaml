@@ -138,7 +138,6 @@ dependencies:
     git:
       url: https://github.com/bggRGjQaUbCoE/material_design_icons_flutter.git
       ref: const
-  material_new_shapes: ^1.0.0
   material_ui: 1.14.0
   media_kit: 1.1.11
   media_kit_libs_video: 1.0.5
@@ -160,6 +159,10 @@ dependencies:
   saver_gallery: ^5.0.2
   screen_brightness_platform_interface: ^2.1.0
   screen_retriever: ^0.2.0
+  piliplus_share:
+    git:
+      url: https://github.com/bggRGjQaUbCoE/piliplus_share.git
+      ref: main
   share_plus: ^13.1.0
   stream_transform: ^2.1.1
   super_sliver_list:

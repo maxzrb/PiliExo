@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/pages/video/models/pane_geometry.dart';
 import 'package:PiliPlus/pages/video/widgets/pane_resizer.dart';
+import 'package:PiliPlus/pages/video/widgets/video_layout_builder.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -13,6 +15,41 @@ import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('播放页布局跟随视口、双栏开关和竖屏视频变化', (tester) async {
+    final rows = jsonDecode(
+      File('test/fixtures/video-layout.json').readAsStringSync(),
+    );
+    final reference = jsonDecode(
+      File('test/ref/fate/video-layout').readAsStringSync(),
+    );
+    final actual = <List<Object>>[];
+    for (final row in rows) {
+      await tester.pumpWidget(
+        Center(
+          child: SizedBox(
+            width: (row[0] as num).toDouble(),
+            height: (row[1] as num).toDouble(),
+            child: VideoLayoutBuilder(
+              theme: 1,
+              isVertical: row[2],
+              horizontalScreen: row[3],
+              padding: EdgeInsets.zero,
+              builder: (context, constraints) {
+                actual.add([
+                  constraints.layoutType.name,
+                  constraints.maxWidth,
+                  constraints.isVertical,
+                ]);
+                return const SizedBox.expand();
+              },
+            ),
+          ),
+        ),
+      );
+    }
+    expect(actual, reference);
+  });
+
   test(
     'ratio settings validate stored values and restore automatic layout',
     () async {

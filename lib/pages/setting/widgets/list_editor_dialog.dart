@@ -40,7 +40,6 @@ class ListEditorDialog extends StatefulWidget {
   final String hintText;
   final String? searchHint;
   final String itemLabel;
-
   final bool allowEdit;
 
   const ListEditorDialog({
@@ -50,7 +49,6 @@ class ListEditorDialog extends StatefulWidget {
     this.hintText = '点击添加按钮添加项目',
     this.searchHint,
     this.itemLabel = '项目',
-
     this.allowEdit = true,
   });
 
@@ -66,7 +64,6 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
   final ScrollController _scrollController = ScrollController();
   bool _searching = false;
   final FocusNode _addFocusNode = FocusNode();
-
   final Set<int> _invalidPatternIndexes = {};
   String? _addError;
 
@@ -155,17 +152,19 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
 
   void _removeItem(int index) {
     _controllers[index].dispose();
-
     setState(() {
       _items.removeAt(index);
       _controllers.removeAt(index);
+      if (_items.isEmpty) {
+        _searching = false;
+        _searchController.clear();
+      }
       _revalidatePatterns();
     });
   }
 
   String? _errorTextOf(int index) {
     if (_invalidPatternIndexes.contains(index)) return '无效的正则表达式';
-
     return null;
   }
 
@@ -200,6 +199,19 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
       title: Row(
         children: [
           Expanded(child: Text(widget.title)),
+          if (_items.isNotEmpty && !_searching)
+            IconButton(
+              tooltip: '清空列表',
+              icon: const Icon(Icons.delete_sweep_outlined),
+              onPressed: () => setState(() {
+                for (final controller in _controllers) {
+                  controller.dispose();
+                }
+                _controllers.clear();
+                _items.clear();
+                _invalidPatternIndexes.clear();
+              }),
+            ),
           if (_items.isNotEmpty || _searching)
             IconButton(
               tooltip: _searching ? '退出筛选' : '筛选',
@@ -256,7 +268,6 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
                       minLines: 1,
                       maxLines: 3,
                       focusNode: _addFocusNode,
-
                       decoration: InputDecoration(
                         hintText: widget.hintText,
                         isDense: true,
@@ -314,7 +325,6 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
                               ? TextField(
                                   controller: _controllers[index],
                                   maxLines: null,
-
                                   style: theme.textTheme.bodyMedium,
                                   decoration: InputDecoration(
                                     isDense: true,

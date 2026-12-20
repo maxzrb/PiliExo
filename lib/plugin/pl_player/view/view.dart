@@ -7,7 +7,7 @@ import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/cropped_image.dart';
-import 'package:PiliPlus/common/widgets/custom_icon.dart';
+import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
 import 'package:PiliPlus/common/widgets/disabled_icon.dart';
 import 'package:PiliPlus/common/widgets/gesture/two_finger_double_tap_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/gesture/immediate_tap_gesture_recognizer.dart';
@@ -1916,7 +1916,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 children: [
                   AppBarAni(
                     isTop: true,
-                    controller: _animationController,
+                    toolbarAnimCtr: _animationController,
                     isFullScreen: isFullScreen,
                     removeSafeArea: plPlayerController.removeSafeArea,
                     child: plPlayerController.isDesktopPip
@@ -1929,7 +1929,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   ),
                   AppBarAni(
                     isTop: false,
-                    controller: _animationController,
+                    toolbarAnimCtr: _animationController,
                     isFullScreen: isFullScreen,
                     removeSafeArea: plPlayerController.removeSafeArea,
                     child:
@@ -2120,7 +2120,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         if (isFullScreen || plPlayerController.isDesktopPip) ...[
           // 锁
           if (plPlayerController.showFsLockBtn)
-            ViewSafeArea(
+            ViewSafeArea.only(
               right:
                   Pref.fsLockButtonRight && !plPlayerController.removeSafeArea,
               left:
@@ -2174,7 +2174,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   plPlayerController.mpvHdrActive.value) {
                 return const SizedBox.shrink();
               }
-              return ViewSafeArea(
+              return ViewSafeArea.only(
                 left: false,
                 right: !plPlayerController.removeSafeArea,
                 child: Obx(

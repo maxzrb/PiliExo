@@ -38,7 +38,7 @@ class _MatchInfoPageState extends CommonDynPageState<MatchInfoPage> {
     return fabAnimWrapper(
       child: SimpleScaffold(
         appBar: AppBar(title: const Text('比赛详情')),
-        body: ViewSafeArea(
+        body: ViewSafeArea.horizontal(
           child: refreshIndicator(
             onRefresh: controller.onRefresh,
             child: CustomScrollView(
@@ -90,7 +90,7 @@ class _MatchInfoPageState extends CommonDynPageState<MatchInfoPage> {
               ),
             ),
           ),
-          body: ViewSafeArea(
+          body: ViewSafeArea.horizontal(
             child: VideoReplyReplyPanel(
               enableSlide: false,
               id: id,

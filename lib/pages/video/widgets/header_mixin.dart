@@ -30,7 +30,7 @@ mixin HeaderMixin<T extends StatefulWidget> on State<T> {
     return PageUtils.showVideoBottomSheet(
       context,
       maxWidth: 512,
-      padding: padding,
+      padding: padding?.call().bottom ?? 0,
       child: theme != null
           ? Theme(
               data: theme,

@@ -140,7 +140,7 @@ class LiveRoomController extends GetxController
       NetworkSource(videoSource: videoUrl!, audioSource: null),
       isLive: true,
       autoplay: autoplay,
-      isVertical: isPortrait.value,
+      isVertical: isVertical.value,
       autoFullScreenFlag: autoFullScreenFlag,
     );
   }
@@ -199,7 +199,7 @@ class LiveRoomController extends GetxController
       liveTime.value = response.liveTime;
       _startLiveTimeTimer();
 
-      isPortrait.value = response.isPortrait ?? false;
+      isVertical.value = response.isPortrait ?? false;
       stream = playurl.stream;
       _initStreamIndex();
       await Future.wait([

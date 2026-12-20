@@ -2,6 +2,8 @@ import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
+import 'package:PiliPlus/common/widgets/view_safe_area.dart';
+import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/models_new/live/live_area_list/area_item.dart';
@@ -33,6 +35,14 @@ class LiveAreaDetailPage extends StatefulWidget {
 class _LiveAreaDetailPageState extends State<LiveAreaDetailPage> {
   late final LiveAreaDetailController _controller;
 
+  late ThemeData theme;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    theme = Theme.of(context);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -43,8 +53,6 @@ class _LiveAreaDetailPageState extends State<LiveAreaDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final padding = MediaQuery.viewPaddingOf(context);
     return SimpleScaffold(
       appBar: AppBar(
         title: Text(widget.parentName),
@@ -56,21 +64,13 @@ class _LiveAreaDetailPageState extends State<LiveAreaDetailPage> {
           const SizedBox(width: 16),
         ],
       ),
-      body: Padding(
-        padding: EdgeInsets.only(left: padding.left, right: padding.right),
-        child: Obx(
-          () =>
-              _buildBody(theme, padding.bottom, _controller.loadingState.value),
-        ),
+      body: ViewSafeArea.horizontal(
+        child: Obx(() => _buildBody(_controller.loadingState.value)),
       ),
     );
   }
 
-  Widget _buildBody(
-    ThemeData theme,
-    double bottom,
-    LoadingState<List<AreaItem>?> loadingState,
-  ) {
+  Widget _buildBody(LoadingState<List<AreaItem>?> loadingState) {
     return switch (loadingState) {
       Loading() => const SizedBox.shrink(),
       Success(:final response) =>
@@ -119,8 +119,7 @@ class _LiveAreaDetailPageState extends State<LiveAreaDetailPage> {
                         iconSize: 20,
                         tooltip: '显示菜单',
                         icon: const Icon(Icons.menu),
-                        onPressed: () =>
-                            _showTags(context, theme, bottom, response),
+                        onPressed: () => _showTags(response),
                       ),
                     ],
                   ),
@@ -183,12 +182,7 @@ class _LiveAreaDetailPageState extends State<LiveAreaDetailPage> {
     );
   }
 
-  void _showTags(
-    BuildContext context,
-    ThemeData theme,
-    double bottom,
-    List<AreaItem> list,
-  ) {
+  void _showTags(List<AreaItem> list) {
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
@@ -218,30 +212,33 @@ class _LiveAreaDetailPageState extends State<LiveAreaDetailPage> {
                   ],
                 ),
                 Expanded(
-                  child: GridView.builder(
+                  child: CustomScrollView(
                     controller: scrollController,
-                    padding: EdgeInsets.only(
-                      top: 12,
-                      bottom: bottom + 100,
-                    ),
-                    itemCount: list.length,
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 100,
-                          mainAxisSpacing: 10,
-                          crossAxisSpacing: 10,
-                          mainAxisExtent: 80,
+                    slivers: [
+                      ViewSliverSafeArea.bottom(
+                        minTop: 12,
+                        sliver: SliverGrid.builder(
+                          itemCount: list.length,
+                          gridDelegate:
+                              const SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: 100,
+                                mainAxisSpacing: 10,
+                                crossAxisSpacing: 10,
+                                mainAxisExtent: 80,
+                              ),
+                          itemBuilder: (_, index) {
+                            return _tagItem(
+                              theme: theme,
+                              item: list[index],
+                              onTap: () {
+                                Get.back();
+                                _controller.tabController?.index = index;
+                              },
+                            );
+                          },
                         ),
-                    itemBuilder: (_, index) {
-                      return _tagItem(
-                        theme: theme,
-                        item: list[index],
-                        onTap: () {
-                          Get.back();
-                          _controller.tabController?.index = index;
-                        },
-                      );
-                    },
+                      ),
+                    ],
                   ),
                 ),
               ],

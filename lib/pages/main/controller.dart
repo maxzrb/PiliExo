@@ -282,7 +282,7 @@ class MainController extends GetxController with AccountMixin {
     } else {
       AppPageRoute.push(
         const Material(
-          child: ViewSafeArea(
+          child: ViewSafeArea.horizontal(
             top: true,
             child: MinePage(showBackBtn: true),
           ),

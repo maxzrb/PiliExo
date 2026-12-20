@@ -215,7 +215,7 @@ packages:
     description:
       path: cached_network_image
       ref: develop
-      resolved-ref: b1597d6d58ad3bc5bcf2d93022bc893add7ce66b
+      resolved-ref: d0c83bc6d8ea3a4a0a05ac702a7b5b3bb5d89540
       url: "https://github.com/bggRGjQaUbCoE/flutter_cached_network_image_ce.git"
     source: git
     version: "4.11.1"
@@ -223,8 +223,8 @@ packages:
     dependency: transitive
     description:
       path: cached_network_image_platform_interface
-      ref: b1597d6d58ad3bc5bcf2d93022bc893add7ce66b
-      resolved-ref: b1597d6d58ad3bc5bcf2d93022bc893add7ce66b
+      ref: d0c83bc6d8ea3a4a0a05ac702a7b5b3bb5d89540
+      resolved-ref: d0c83bc6d8ea3a4a0a05ac702a7b5b3bb5d89540
       url: "https://github.com/bggRGjQaUbCoE/flutter_cached_network_image_ce.git"
     source: git
     version: "5.2.0"
@@ -1150,14 +1150,6 @@ packages:
       url: "https://github.com/bggRGjQaUbCoE/material_design_icons_flutter.git"
     source: git
     version: "7.0.7447"
-  material_new_shapes:
-    dependency: "direct main"
-    description:
-      name: material_new_shapes
-      sha256: e4bc375205e187e8fb232573387112dd8c0dd45b03af8aa2b3c79eb4b9e3e0dc
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
   material_ui:
     dependency: "direct main"
     description:
@@ -1297,7 +1289,7 @@ packages:
     description:
       path: "."
       ref: dev
-      resolved-ref: "78472680933ac632e2f1ee1eb5994ca2951d562c"
+      resolved-ref: "36f19901361aea86ae22b357b981ef668d7b29d9"
       url: "https://github.com/bggRGjQaUbCoE/octo_image.git"
     source: git
     version: "2.1.2"
@@ -1422,7 +1414,7 @@ packages:
     source: hosted
     version: "7.1.0"
   piliplus_share:
-    dependency: transitive
+    dependency: "direct main"
     description:
       path: "."
       ref: main

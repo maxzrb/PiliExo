@@ -17,6 +17,7 @@ import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pb.dart';
 import 'package:PiliPlus/models/common/image_preview_type.dart';
 import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/pages/audio/controller.dart';
+import 'package:PiliPlus/pages/audio/audio_layout.dart';
 import 'package:PiliPlus/pages/audio/volume_button.dart';
 import 'package:PiliPlus/pages/setting/models/play_settings.dart'
     show showPlayerVolumeDialog;
@@ -156,44 +157,26 @@ class _AudioPageState extends State<AudioPage> {
           right: 20 + padding.right,
           bottom: 30 + padding.bottom,
         ),
-        child: isPortrait
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: _buildInfo(colorScheme, isPortrait)),
-                  const SizedBox(height: 25),
-                  _buildProgressBar(colorScheme),
-                  _buildDuration(colorScheme),
-                  _buildControls(),
-                ],
-              )
-            : Row(
-                spacing: 12,
-                children: [
-                  Expanded(
-                    child: _buildInfo(colorScheme, isPortrait),
-                  ),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Obx(() {
-                          final audioItem = _controller.audioItem.value;
-                          if (audioItem != null) {
-                            return _buildActions(audioItem);
-                          }
-                          return const SizedBox.shrink();
-                        }),
-                        const SizedBox(height: 25),
-                        _buildProgressBar(colorScheme),
-                        _buildDuration(colorScheme),
-                        _buildControls(),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+        child: AudioLayout(
+          left: _buildInfo(colorScheme, isPortrait),
+          right: Column(
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
+            children: [
+              if (!isPortrait)
+                Obx(() {
+                  final audioItem = _controller.audioItem.value;
+                  return audioItem == null
+                      ? const SizedBox.shrink()
+                      : _buildActions(audioItem);
+                }),
+              const SizedBox(height: 25),
+              _buildProgressBar(colorScheme),
+              _buildDuration(colorScheme),
+              _buildControls(),
+            ],
+          ),
+        ),
       ),
     );
   }

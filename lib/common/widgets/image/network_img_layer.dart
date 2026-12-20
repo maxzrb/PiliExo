@@ -11,7 +11,6 @@ import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter/foundation.dart'
     show SynchronousFuture, debugPrint, kDebugMode;
 import 'package:material_ui/material_ui.dart';
-import 'package:octo_image/octo_image.dart';
 
 class NetworkImgLayer extends StatefulWidget {
   const NetworkImgLayer({
@@ -30,6 +29,28 @@ class NetworkImgLayer extends StatefulWidget {
     this.cacheWidth,
     this.maxRetries = 2,
   });
+
+  static Widget adaptive({
+    Key? key,
+    required String? src,
+    ImageType type = .def,
+    int quality = 1,
+    BorderRadius borderRadius = Style.mdRadius,
+    BoxFit fit = .cover,
+    Alignment alignment = .center,
+  }) => LayoutBuilder(
+    key: key,
+    builder: (context, constraints) => NetworkImgLayer(
+      src: src,
+      width: constraints.maxWidth,
+      height: constraints.maxHeight,
+      type: type,
+      quality: quality,
+      borderRadius: borderRadius,
+      fit: fit,
+      alignment: alignment,
+    ),
+  );
 
   final String? src;
   final double width;
@@ -137,7 +158,8 @@ class _NetworkImgLayerState extends State<NetworkImgLayer> {
     Widget placeholder() =>
         widget.getPlaceHolder?.call() ??
         _placeholder(context, isEmote: isEmote, isAvatar: isAvatar);
-    return OctoImage(
+    // 新版 OctoImage 会再套一层缩放，覆盖按铺满卡片计算的解码尺寸。
+    return Image(
       // 变更 key 可绕过失败的图像流，重新发起一次请求。
       key: ValueKey('$imageUrl#$_retry'),
       gaplessPlayback: true,
@@ -146,18 +168,22 @@ class _NetworkImgLayerState extends State<NetworkImgLayer> {
       height: widget.height,
       fit: widget.fit,
       alignment: widget.alignment,
-      fadeOutDuration: widget.fadeOutDuration,
-      fadeInDuration: widget.fadeInDuration,
       filterQuality: FilterQuality.low,
       colorBlendMode: NetworkImgLayer.reduce ? BlendMode.modulate : null,
       color: NetworkImgLayer.reduce ? NetworkImgLayer.reduceLuxColor : null,
-      imageBuilder: (_, child) {
-        _retryTimer?.cancel();
-        _retryTimer = null;
-        _retry = 0;
-        return child;
+      frameBuilder: (_, child, frame, synchronous) {
+        if (frame != null) {
+          _retryTimer?.cancel();
+          _retryTimer = null;
+          _retry = 0;
+        }
+        if (synchronous) return child;
+        return AnimatedSwitcher(
+          duration: widget.fadeInDuration,
+          reverseDuration: widget.fadeOutDuration,
+          child: frame == null ? placeholder() : child,
+        );
       },
-      placeholderBuilder: (_) => placeholder(),
       errorBuilder: (_, error, _) {
         _scheduleRetry(imageUrl, error);
         return placeholder();
@@ -202,7 +228,9 @@ class _NetworkImgLayerState extends State<NetworkImgLayer> {
           isAvatar ? Assets.avatarPlaceHolder : Assets.loading,
           width: widget.width,
           height: widget.height,
-          cacheWidth: widget.width.cacheSize(context),
+          cacheWidth: widget.width.isFinite && widget.width > 0
+              ? widget.width.cacheSize(context)
+              : null,
           colorBlendMode: NetworkImgLayer.reduce ? BlendMode.modulate : null,
           color: NetworkImgLayer.reduce ? NetworkImgLayer.reduceLuxColor : null,
         ),

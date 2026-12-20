@@ -43,7 +43,7 @@ void main() {
 
   test('直播媒体打开前就允许视图挂载', () async {
     final room = _LiveRoom()
-      ..isPortrait.value = true
+      ..isVertical.value = true
       ..stream = [
         live.Stream.fromJson({
           'protocol_name': 'http_stream',
@@ -78,7 +78,7 @@ void main() {
 
   test('直播多 CDN 起播后不再自动重建播放器', () async {
     final room = _LiveRoom()
-      ..isPortrait.value = true
+      ..isVertical.value = true
       ..stream = [
         live.Stream.fromJson({
           'protocol_name': 'http_stream',

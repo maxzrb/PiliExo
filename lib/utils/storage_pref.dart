@@ -62,6 +62,18 @@ abstract final class Pref {
   static UserInfoData? get userInfoCache =>
       GStorage.userInfo.get('userInfoCache');
 
+  static double get dynamicDetailRatioV2 {
+    final value = _setting.get(SettingBoxKey.dynamicDetailRatioV2);
+    if (value is num && value.isFinite && value >= 0.1 && value <= 0.9) {
+      return value.toDouble();
+    }
+    final legacy = dynamicDetailRatio;
+    final total = legacy.fold(0.0, (sum, part) => sum + part);
+    return legacy.isNotEmpty && total.isFinite && total > 0
+        ? (legacy.first / total).clamp(0.1, 0.9)
+        : 0.6;
+  }
+
   static List<double> get dynamicDetailRatio => List<double>.from(
     _setting.get(
       SettingBoxKey.dynamicDetailRatio,

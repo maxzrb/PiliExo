@@ -56,6 +56,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 class GalleryViewer extends StatefulWidget {
   const GalleryViewer({
     super.key,
+    this.hideSystemBar = true,
     this.minScale = 1.0,
     this.maxScale = 8.0,
     required this.quality,
@@ -65,6 +66,7 @@ class GalleryViewer extends StatefulWidget {
     this.tag = '',
   });
 
+  final bool hideSystemBar;
   final double minScale;
   final double maxScale;
   final int quality;
@@ -368,6 +370,10 @@ class _GalleryViewerState extends State<GalleryViewer>
   late final bool _hideSystemBar;
 
   void _initHideSystemBar() {
+    if (!widget.hideSystemBar) {
+      _hideSystemBar = false;
+      return;
+    }
     if (Platform.isAndroid) {
       if (showSystemBar_) {
         final size = DeviceUtils.size;
@@ -559,7 +565,7 @@ class _GalleryViewerState extends State<GalleryViewer>
     }
     return const IgnorePointer(
       child: Center(
-        child: M3ELoadingIndicator(size: Size.square(36)),
+        child: SizedBox.square(dimension: 36, child: M3ELoadingIndicator()),
       ),
     );
   });

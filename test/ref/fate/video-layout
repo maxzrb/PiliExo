@@ -1,0 +1,7 @@
+[
+  ["portrait", 360, false],
+  ["square", 530, false],
+  ["landscape", 720, false],
+  ["landscape", 760, true],
+  ["portrait", 760, true]
+]
