@@ -1,0 +1,6 @@
+[
+  [true, ["pause","resume","pause","resume","end"],false,true],
+  [false,["pause","resume","end"],false,true],
+  [true, [],false,true],
+  [true, ["pause","resume","end"],false,false]
+]

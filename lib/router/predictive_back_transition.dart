@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show clampDouble;
 
 import 'package:PiliPlus/utils/theme_utils.dart';
@@ -164,6 +165,10 @@ class _PredictiveBackGestureDetectorState
   _ExitSide _exitSide = _ExitSide.right;
   double _commitStartProgress = 0;
   bool _gestureStarted = false;
+  static const _refresh = OptionalMethodChannel(
+    'com.maxzrb.piliexo/back_refresh',
+  );
+  bool _pausedOnce = false;
   Ticker? _previewFrames;
   double? _pendingProgress;
   // 真机两批移动事件之间可能跨越数个刷新周期，避免拖动时反复停启。
@@ -199,6 +204,7 @@ class _PredictiveBackGestureDetectorState
     if (!_previewFrames!.isActive) {
       _idleFrames = 0;
       _previewFrames!.start();
+      unawaited(_refresh.invokeMethod<void>('resume'));
     }
   }
 
@@ -208,6 +214,8 @@ class _PredictiveBackGestureDetectorState
       _idleFrames = 0;
     } else if (++_idleFrames >= _idleFrameLimit) {
       _previewFrames!.stop();
+      _pausedOnce = true;
+      unawaited(_refresh.invokeMethod<void>('pause'));
     }
   }
 
@@ -253,6 +261,10 @@ class _PredictiveBackGestureDetectorState
   void _stopPreview({bool disposing = false}) {
     _gestureStarted = false;
     _previewFrames?.stop();
+    if (_pausedOnce) {
+      _pausedOnce = false;
+      unawaited(_refresh.invokeMethod<void>('end'));
+    }
     // 不能让同一帧的松手越过尚未绘制的最后一个手势位置。
     if (!disposing) _flushPreview();
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onAppPointer);
@@ -376,6 +388,13 @@ class _PredictiveBackTransitionState extends State<_PredictiveBackTransition>
   ]);
 
   late final AnimationController _commitController;
+  // 只有首页作为背景时才适合冻结画面，播放器和独立路由继续实时绘制。
+  late final _background =
+      widget.route.settings.name == '/' &&
+          widget.route.opaque &&
+          widget.route.allowSnapshotting
+      ? SnapshotController()
+      : null;
   late final Listenable _motion;
   late final Listenable _repaint;
 
@@ -393,6 +412,10 @@ class _PredictiveBackTransitionState extends State<_PredictiveBackTransition>
       PredictiveBackDriver._exitSide,
     ]);
     _motion.addListener(_syncDriverProgress);
+    if (_background != null) {
+      PredictiveBackDriver.active.addListener(_syncBackground);
+      _syncBackground();
+    }
     // 极快的手势可能在同一帧内走完 start 与 commit，此时状态直接
     // 以 commit 创建，需要在这里也启动补完动画。
     if (widget.phase == _PredictiveBackPhase.commit) {
@@ -430,10 +453,23 @@ class _PredictiveBackTransitionState extends State<_PredictiveBackTransition>
 
   @override
   void dispose() {
+    if (_background != null) {
+      PredictiveBackDriver.active.removeListener(_syncBackground);
+      _background.dispose();
+    }
     _motion.removeListener(_syncDriverProgress);
     PredictiveBackDriver.end(widget.route);
     _commitController.dispose();
     super.dispose();
+  }
+
+  void _syncBackground() {
+    // 只缓存被缩放的首页内容，圆角、位移和遮光仍在缓存外逐帧绘制。
+    _background!.allowSnapshotting =
+        PredictiveBackDriver.active.value &&
+        widget.style.isSlide &&
+        widget.route.isFirst &&
+        PredictiveBackDriver.covers(widget.route);
   }
 
   void _syncDriverProgress() {
@@ -474,7 +510,14 @@ class _PredictiveBackTransitionState extends State<_PredictiveBackTransition>
     final isSlide = widget.style.isSlide;
     return AnimatedBuilder(
       animation: isSlide ? _repaint : _motion,
-      child: widget.child,
+      child: _background == null
+          ? widget.child
+          : SnapshotWidget(
+              controller: _background,
+              mode: SnapshotMode.permissive,
+              autoresize: true,
+              child: widget.child,
+            ),
       builder: (context, child) {
         final idle = widget.phase == _PredictiveBackPhase.idle;
         final depth =

@@ -250,6 +250,83 @@ void main() {
     expect(detail, findsNothing);
   });
 
+  testWidgets('续拖只在休眠后提示刷新率，松手和失焦释放提示与背景快照', (tester) async {
+    final samples = jsonDecode(
+      File('test/fixtures/predictive_back_resume/input.json')
+          .readAsStringSync(),
+    ) as List;
+    final expected = jsonDecode(
+      File('test/ref/fate/predictive-back-resume').readAsStringSync(),
+    );
+    const channel = MethodChannel('com.maxzrb.piliexo/back_refresh');
+    final calls = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await _launch(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final home = find.text(_home, skipOffstage: false);
+    final original = tester.element(home);
+    final snapshot = find.ancestor(
+      of: home,
+      matching: find.byType(SnapshotWidget, skipOffstage: false),
+    );
+    bool cached() =>
+        snapshot.evaluate().isNotEmpty &&
+        tester.widget<SnapshotWidget>(snapshot).controller.allowSnapshotting;
+    expect(cached(), isFalse);
+    unawaited(Get.toNamed<void>('/details?id=8'));
+    await tester.pumpAndSettle();
+    final detail = find.text('详情 8: null');
+    final actual = <List<Object>>[];
+    for (final sample in samples.cast<Map<String, dynamic>>()) {
+      final style = PredictiveBackStyle.values.byName(sample['style']);
+      PageTransitions.selectStyleIndex(style.index);
+      await tester.pumpAndSettle();
+      calls.clear();
+      await _startGesture(tester);
+      var progress = 0.3;
+      await _moveGesture(tester, progress: progress);
+      final preview = cached();
+      for (final frames in (sample['holds'] as List).cast<int>()) {
+        for (var i = 0; i < frames; i++) {
+          await tester.pump(const Duration(milliseconds: 11));
+        }
+        if (frames >= 4) {
+          expect(tester.binding.hasScheduledFrame, isFalse);
+          await tester.pump(const Duration(seconds: 4));
+        }
+        progress += 0.1;
+        await _moveGesture(tester, progress: progress);
+        expect(cached(), preview);
+      }
+      if (sample['finish'] == 'inactive') {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pumpAndSettle();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+      } else {
+        await _finishGesture(tester, sample['finish']);
+      }
+      expect(tester.element(home), same(original));
+      actual.add([
+        preview,
+        List.of(calls),
+        cached(),
+        detail.evaluate().isNotEmpty,
+      ]);
+    }
+    expect(actual, expected);
+  });
+
   testWidgets('预测性返回按帧合并，停住后休眠，继续拖动及时恢复', (tester) async {
     final inputs = jsonDecode(
       File('test/fixtures/predictive_back_ticks/input.json').readAsStringSync(),

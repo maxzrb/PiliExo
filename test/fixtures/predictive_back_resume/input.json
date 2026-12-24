@@ -1,0 +1,6 @@
+[
+  {"style":"followGesture","holds":[4,4],"finish":"cancelBackGesture"},
+  {"style":"zoomFade","holds":[5],"finish":"inactive"},
+  {"style":"followGesture","holds":[2],"finish":"cancelBackGesture"},
+  {"style":"followGesture","holds":[5],"finish":"commitBackGesture"}
+]
