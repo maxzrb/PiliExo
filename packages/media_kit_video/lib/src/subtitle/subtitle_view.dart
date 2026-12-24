@@ -15,6 +15,7 @@ import 'package:media_kit_video/src/video_controller/video_controller.dart';
 /// ------------
 ///
 /// [SubtitleView] widget is used to display the subtitles on top of the [Video].
+/// {@endtemplate}
 class SubtitleView extends StatefulWidget {
   /// The [VideoController] reference to control this [SubtitleView] output.
   final VideoController controller;
