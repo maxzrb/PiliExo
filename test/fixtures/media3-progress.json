@@ -1,0 +1,17 @@
+{
+  "url": "https://node.test/video.m4s",
+  "positionsMs": [
+    100,
+    200,
+    300,
+    400,
+    500,
+    600,
+    700,
+    800,
+    900,
+    1000
+  ],
+  "aheadMs": 3500,
+  "durationMs": 9000
+}

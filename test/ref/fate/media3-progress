@@ -1,0 +1,20 @@
+{
+  "published": 10,
+  "positionsMs": [
+    100,
+    200,
+    300,
+    400,
+    500,
+    600,
+    700,
+    800,
+    900,
+    1000
+  ],
+  "positionMs": 1000,
+  "durationMs": 9000,
+  "forwardBufferMs": 3500,
+  "bufferedSeconds": 4,
+  "host": "node.test"
+}

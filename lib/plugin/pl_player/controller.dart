@@ -1239,6 +1239,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _startListeners(player);
   }
 
+  @visibleForTesting
+  PlPlayerController.forTestingMedia3(
+    HdrMedia3Controller controller,
+    DataSource source,
+  ) {
+    _playerCount = 1;
+    enableHeart = false;
+    dataSource = source;
+    _hdrMedia3Controller = controller;
+    _listenToHdr(controller);
+  }
+
   // 添加一个私有构造函数
   PlPlayerController._() {
     if (PlatformUtils.isMobile && !DeviceUtils.isChromeOS) {
@@ -1733,9 +1745,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final controller = _hdrMedia3Controller ??= HdrMedia3Controller();
     final needsSubscription = _hdrSubscription == null;
     if (needsSubscription) {
-      _hdrSubscription = controller.events.listen(
-        (event) => _onHdrEvent(controller, event),
-      );
+      _listenToHdr(controller);
     }
     try {
       // 先订阅会话事件再初始化原生通道，避免首次进入时初始化阶段的
@@ -2486,6 +2496,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _notifyPlaybackInsight();
   }
 
+  void _listenToHdr(HdrMedia3Controller controller) {
+    _hdrSubscription = controller.events.listen(
+      (event) => _onHdrEvent(controller, event),
+    );
+  }
+
   void _onHdrEvent(HdrMedia3Controller controller, HdrMedia3Event event) {
     if (!identical(controller, _hdrMedia3Controller)) return;
     switch (event.type) {
@@ -2531,7 +2547,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           lastEvent: '正在加载媒体',
         );
         _onBufferingChanged(true);
-        break;
+        return;
       case 'ready':
         final durationMs = event.value<num>('durationMs')?.toInt() ?? 0;
         if (durationMs > 0) updateDuration(Duration(milliseconds: durationMs));
@@ -2548,7 +2564,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           lastEvent: '媒体已就绪',
         );
         _onBufferingChanged(false);
-        break;
+        return;
       case 'state':
         final value = event.value<String>('value');
         _playbackTelemetry = _playbackTelemetry.copyWith(
@@ -2563,7 +2579,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           lastEvent: buffering ? '开始缓冲' : '缓冲完成',
         );
         _onBufferingChanged(buffering);
-        break;
+        return;
       case 'position':
         final positionMs = event.value<num>('positionMs')?.toInt() ?? 0;
         final durationMs = event.value<num>('durationMs')?.toInt() ?? 0;
@@ -2582,11 +2598,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           droppedFrames: event.value<num>('droppedFrames')?.toInt(),
           recentDroppedFrames: event.value<num>('recentDroppedFrames')?.toInt(),
           cdnUri: uri,
-          cdnHost: uri == null ? null : _mediaHost(uri),
+          cdnHost: uri == null || uri == _playbackTelemetry.cdnUri
+              ? null
+              : _mediaHost(uri),
           playerState: event.value<String>('playerState'),
         );
         _onPositionChanged(Duration(milliseconds: positionMs));
-        break;
+        return;
       case 'playing':
         final playing = event.value<bool>('value') ?? false;
         _playbackTelemetry = _playbackTelemetry.copyWith(
@@ -2594,14 +2612,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           lastEvent: playing ? '开始播放' : '已暂停',
         );
         _onPlayingChanged(playing);
-        break;
+        return;
       case 'completed':
         _playbackTelemetry = _playbackTelemetry.copyWith(
           playerState: '已结束',
           lastEvent: '播放完成',
         );
         _onCompleted();
-        break;
+        return;
       case 'inputFormat':
         if (event.value<String>('track') == 'audio') {
           _media3AudioBitrateBitsPerSecond = MediaBitrate.preferDeclared(
@@ -2766,7 +2784,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           lastEvent: '已切换 Representation',
         );
         _onBufferingChanged(true);
-        break;
+        return;
       case 'representationFallbackExhausted':
         final history = _parseFallbackHistory(event.data['fallbackHistory']);
         _playbackTelemetry = _playbackTelemetry.copyWith(

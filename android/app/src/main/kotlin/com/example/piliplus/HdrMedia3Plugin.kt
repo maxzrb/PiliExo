@@ -1682,7 +1682,6 @@ private class HdrMedia3Session(
                 "playerState" to playerState(player.playbackState),
             ),
         )
-        emitEvent("buffered", mapOf("positionMs" to bufferedPositionMs))
         if (shouldCompletePausedAtEnd(
                 keepLastFrame,
                 player.playbackState,

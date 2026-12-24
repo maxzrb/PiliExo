@@ -356,7 +356,10 @@ class HdrMedia3Controller {
         _durationMs = event.value<num>('durationMs')?.toInt() ?? _durationMs;
         break;
       case 'buffered':
-        _bufferedMs = event.value<num>('positionMs')?.toInt() ?? _bufferedMs;
+        // 兼容旧原生端单独上报的缓冲位置，跳过紧随进度的相同值。
+        final buffered = event.value<num>('positionMs')?.toInt();
+        if (buffered == null || buffered == _bufferedMs) return;
+        _bufferedMs = buffered;
         break;
       case 'ready':
         _isBuffering = false;

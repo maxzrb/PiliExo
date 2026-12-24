@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:PiliPlus/plugin/pl_player/backends/media3_hdr.dart';
 
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
@@ -8,6 +11,7 @@ import 'package:PiliPlus/plugin/pl_player/utils/playback_insight_settings.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/playback_insight.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,6 +54,78 @@ void main() {
     await GStorage.localCache.close();
     await GStorage.setting.close();
     await hiveDirectory.delete(recursive: true);
+  });
+
+  test('Media3 连续进度保留每个采样点，每轮只发布一次洞察', () async {
+    final input = jsonDecode(
+      File('test/fixtures/media3-progress.json').readAsStringSync(),
+    );
+    final ref = jsonDecode(
+      File('test/ref/fate/media3-progress').readAsStringSync(),
+    );
+    const name = 'com.maxzrb.piliexo/media3_hdr';
+    const channel = MethodChannel(name);
+    const events = MethodChannel('$name/events');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    for (final c in [channel, events]) {
+      messenger.setMockMethodCallHandler(c, (_) async => null);
+      addTearDown(() => messenger.setMockMethodCallHandler(c, null));
+    }
+    final backend = HdrMedia3Controller();
+    final player = PlPlayerController.forTestingMedia3(
+      backend,
+      NetworkSource(videoSource: input['url'], audioSource: null),
+    );
+    await backend.initialize();
+    addTearDown(() {
+      player.playerStatus.value = .paused;
+      player.dispose();
+    });
+    final positions = <int>[];
+    var published = 0;
+    player.playbackInsight.addListener(() => published++);
+    final stream = player.positionStream.listen(
+      (p) => positions.add(p.inMilliseconds),
+    );
+    addTearDown(stream.cancel);
+    Future<void> send(String type, Map<String, Object> data) async {
+      await messenger.handlePlatformMessage(
+        events.name,
+        events.codec.encodeSuccessEnvelope({
+          'sessionId': backend.sessionId,
+          'type': type,
+          ...data,
+        }),
+        null,
+      );
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    for (final ms in input['positionsMs']) {
+      final buffered = ms + input['aheadMs'];
+      await send('position', {
+        'positionMs': ms,
+        'durationMs': input['durationMs'],
+        'bufferedPositionMs': buffered,
+        'cdnUri': input['url'],
+      });
+      // 旧版原生端会紧跟一条缓冲位置完全相同的事件。
+      await send('buffered', {'positionMs': buffered});
+    }
+    final latest = player.playbackInsight.value;
+    expect({
+      'published': published,
+      'positionsMs': positions,
+      'positionMs': latest.positionMs,
+      'durationMs': latest.durationMs,
+      'forwardBufferMs': latest.forwardBufferMs,
+      'bufferedSeconds': player.buffered.value,
+      'host': latest.cdnHost,
+    }, ref);
+    await send('firstFrame', {});
+    expect(player.playbackInsight.value.firstFrame, isTrue);
+    expect(published, ref['published'] + 1);
   });
 
   test('播放器洞察视频详情包含视频码率', () {
