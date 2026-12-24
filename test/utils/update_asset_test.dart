@@ -142,6 +142,20 @@ void main() {
   });
 
   group('更新接口错误分类', () {
+    test('代理拒绝访问不能直接判成 GitHub 限流', () {
+      expect(
+        updateCheckResponseError(statusCode: 403, data: null),
+        '检查更新失败：HTTP 403 访问被拒绝，请检查网络或代理',
+      );
+      expect(
+        releaseNotesResponseError(
+          statusCode: 403,
+          data: {'message': 'Forbidden'},
+        ),
+        '获取更新说明失败：HTTP 403 访问被拒绝，请检查网络或代理',
+      );
+    });
+
     test('261110+3 对应的标签可以正常检查', () {
       expect(
         updateCheckResponseError(
@@ -206,7 +220,7 @@ void main() {
         contains('未找到'),
       );
       expect(
-        releaseNotesResponseError(statusCode: 403, data: null),
+        releaseNotesResponseError(statusCode: 429, data: null),
         contains('限流'),
       );
       expect(

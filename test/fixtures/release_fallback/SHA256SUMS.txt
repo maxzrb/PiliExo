@@ -1,0 +1,2 @@
+9ff5ee2ebad88e1cde464492ded02e3248e9dbdbadd73c8763f057ca37a51132  PiliExo_android_v26.12.24.1_arm64-v8a.apk
+0100c09a0c23bf86223363548ff44995fd069f9fb8374c756a09085a5cdb86e4  PiliExo_android_v26.12.24.1_armeabi-v7a.apk

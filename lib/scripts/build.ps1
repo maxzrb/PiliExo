@@ -60,6 +60,14 @@ try {
         'pili.time' = $buildTime
     }
 
+    # 只嵌入当前版本的公开说明，本地构建缺少对应文件时仍可联网查询。
+    $notesPath = "version/release-notes-v$versionName.$releaseBuild.md"
+    if (Test-Path -LiteralPath $notesPath -PathType Leaf) {
+        # Windows 下多行文本不能直接传入 Dart 编译器的命令行。
+        $notes = (Get-Content -LiteralPath $notesPath -Raw -Encoding UTF8).Trim()
+        $data['pili.releaseNotesBase64'] = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($notes))
+    }
+
     $data | ConvertTo-Json -Compress | Out-File 'pili_release.json' -Encoding UTF8
 
     if ($env:GITHUB_ENV) {

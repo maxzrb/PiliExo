@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 abstract final class BuildConfig {
   // 缺少构建参数时不能把历史默认值当成真实已安装版本，尤其不能触发旧签名迁移。
   static const bool hasReleaseMetadata =
@@ -20,6 +22,10 @@ abstract final class BuildConfig {
   static const String versionName = String.fromEnvironment(
     'pili.name',
     defaultValue: '26.8.30',
+  );
+
+  static final String releaseNotes = utf8.decode(
+    base64Decode(const String.fromEnvironment('pili.releaseNotesBase64')),
   );
 
   static const int buildTime = int.fromEnvironment('pili.time');

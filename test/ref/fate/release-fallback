@@ -1,0 +1,16 @@
+{
+  "tag_name": "v26.12.24.1",
+  "assets": [
+    {
+      "name": "PiliExo_android_v26.12.24.1_arm64-v8a.apk",
+      "digest": "sha256:9ff5ee2ebad88e1cde464492ded02e3248e9dbdbadd73c8763f057ca37a51132",
+      "browser_download_url": "https://github.com/maxzrb/PiliExo/releases/download/v26.12.24.1/PiliExo_android_v26.12.24.1_arm64-v8a.apk"
+    },
+    {
+      "name": "PiliExo_android_v26.12.24.1_armeabi-v7a.apk",
+      "digest": "sha256:0100c09a0c23bf86223363548ff44995fd069f9fb8374c756a09085a5cdb86e4",
+      "browser_download_url": "https://github.com/maxzrb/PiliExo/releases/download/v26.12.24.1/PiliExo_android_v26.12.24.1_armeabi-v7a.apk"
+    }
+  ],
+  "body": "[修复] 测试说明"
+}

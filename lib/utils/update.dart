@@ -1,11 +1,13 @@
 import 'dart:io' show Platform;
 
+import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/release_fallback.dart';
 import 'package:PiliPlus/utils/release_version.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -71,15 +73,30 @@ String? updateSigningKeyMigrationNoticeFor({
   return null;
 }
 
+String? _releaseAccessError(
+  int? status,
+  Map<String, dynamic>? data,
+  Headers? headers,
+) {
+  if (status != 403 && status != 429) return null;
+  final message = data?['message']?.toString().toLowerCase() ?? '';
+  if (status == 429 ||
+      headers?['x-ratelimit-remaining']?.contains('0') == true ||
+      message.contains('rate limit')) {
+    return 'GitHub 访问触发限流，请稍后重试';
+  }
+  return 'HTTP 403 访问被拒绝，请检查网络或代理';
+}
+
 /// 区分更新接口、响应数据和 Release 标签错误，避免网络失败被误报成标签格式问题。
 String? updateCheckResponseError({
+  Headers? headers,
   required int? statusCode,
   required Map<String, dynamic>? data,
 }) {
   if (statusCode == null || statusCode < 200 || statusCode >= 300) {
-    if (statusCode == 403 || statusCode == 429) {
-      return '检查更新失败：GitHub 访问触发限流，请稍后重试';
-    }
+    final access = _releaseAccessError(statusCode, data, headers);
+    if (access != null) return '检查更新失败：$access';
     if (statusCode == null || statusCode < 0) {
       return '检查更新失败：网络请求异常，请检查网络或代理';
     }
@@ -97,6 +114,7 @@ String? updateCheckResponseError({
 
 /// 区分 Release Notes 查询失败原因，便于在关于页给出明确提示。
 String? releaseNotesResponseError({
+  Headers? headers,
   required int? statusCode,
   required Map<String, dynamic>? data,
 }) {
@@ -104,9 +122,8 @@ String? releaseNotesResponseError({
     if (statusCode == 404) {
       return '未找到当前版本对应的 Release Notes';
     }
-    if (statusCode == 403 || statusCode == 429) {
-      return '获取更新说明失败：GitHub 访问触发限流，请稍后重试';
-    }
+    final access = _releaseAccessError(statusCode, data, headers);
+    if (access != null) return '获取更新说明失败：$access';
     if (statusCode == null || statusCode < 0) {
       return '获取更新说明失败：网络请求异常，请检查网络或代理';
     }
@@ -136,30 +153,63 @@ abstract final class Update {
   static CancelToken? _activeCancelToken;
   static bool _progressHandlerInstalled = false;
 
-  // 检查更新
+  static Future<Response> _getRelease(String url, {bool plain = false}) {
+    return Request().get(
+      url,
+      options: Options(
+        headers: {'user-agent': BrowserUa.mob},
+        extra: {'account': const NoAccount()},
+        responseType: plain ? ResponseType.plain : ResponseType.json,
+        // 保留 403 的响应头与正文，以区分配额用尽、访问拒绝和网络代理。
+        validateStatus: (status) => status != null && status < 500,
+      ),
+    );
+  }
+
+  static final _fallback = ReleaseFallback((url) async {
+    final response = await _getRelease(url, plain: true);
+    return response.statusCode == 200 && response.data is String
+        ? response.data as String
+        : null;
+  });
+
+  static Future<({Map<String, dynamic>? data, String? error})> resolveLatest(
+    Response response,
+    ReleaseVersion current, {
+    required ReleaseFallback? fallback,
+  }) async {
+    final data = _asMap(response.data);
+    final error = updateCheckResponseError(
+      statusCode: response.statusCode,
+      headers: response.headers,
+      data: data,
+    );
+    if (error == null) return (data: data, error: null);
+    final backup = await fallback?.latest(current);
+    return (data: backup, error: backup == null ? error : null);
+  }
+
+  static bool _checking = false;
+  static bool _manualCheck = false;
+
   static Future<void> checkUpdate([bool isAuto = true]) async {
     if (kDebugMode) return;
-    SmartDialog.dismiss();
+    if (!isAuto) _manualCheck = true;
+    if (_checking) return;
+    _checking = true;
     try {
       final current = ReleaseVersion.current;
       if (current == null) {
-        if (!isAuto) SmartDialog.showToast('当前构建缺少有效版本信息，暂无法检查更新');
+        if (_manualCheck) SmartDialog.showToast('当前构建缺少有效版本信息，暂无法检查更新');
         return;
       }
-      final res = await Request().get(
-        Api.latestApp,
-        options: Options(
-          headers: {'user-agent': BrowserUa.mob},
-          extra: {'account': const NoAccount()},
-        ),
-      );
-      final data = _asMap(res.data);
-      final error = updateCheckResponseError(
-        statusCode: res.statusCode,
-        data: data,
+      final (:data, :error) = await resolveLatest(
+        await _getRelease(Api.latestApp),
+        current,
+        fallback: Platform.isAndroid ? _fallback : null,
       );
       if (error != null) {
-        if (!isAuto) SmartDialog.showToast(error);
+        if (_manualCheck) SmartDialog.showToast(error);
         return;
       }
       final latest = ReleaseVersion.tryParse(
@@ -167,86 +217,87 @@ abstract final class Update {
       )!;
 
       if (latest.compareTo(current) <= 0) {
-        if (!isAuto) {
+        if (_manualCheck) {
           SmartDialog.showToast('已是最新版本');
         }
         return;
       }
 
+      final automatic = !_manualCheck;
       SmartDialog.show(
         animationType: SmartAnimationType.centerFade_otherSlide,
         onDismiss: _cancelActiveDownload,
         builder: (_) => _UpdateDialog(
           data: data,
           tag: latest.tag,
-          isAuto: isAuto,
+          isAuto: automatic,
         ),
       );
     } catch (e) {
       if (kDebugMode) debugPrint('failed to check update: $e');
+      if (_manualCheck) SmartDialog.showToast('检查更新失败，请检查网络或代理');
+    } finally {
+      _checking = false;
+      _manualCheck = false;
     }
   }
 
   // 查看当前版本（或最新正式版）的 Release Notes
   static Future<void> showReleaseNotes() async {
     final current = ReleaseVersion.current;
-    final requestUrl = current != null
-        ? Api.releaseByTag(current.tag)
-        : Api.latestApp;
+    if (current != null && BuildConfig.releaseNotes.isNotEmpty) {
+      _showNotes(current.tag, BuildConfig.releaseNotes);
+      return;
+    }
+
     SmartDialog.showLoading(msg: '正在获取更新说明…');
     try {
-      var res = await Request().get(
-        requestUrl,
-        options: Options(
-          headers: {'user-agent': BrowserUa.mob},
-          extra: {'account': const NoAccount()},
-          validateStatus: (status) => status != null && status < 500,
-        ),
+      var res = await _getRelease(
+        current == null ? Api.latestApp : Api.releaseByTag(current.tag),
       );
-      // 本地测试版或尚未发布该标签时，自动回退展示最新正式版的 Release Notes。
-      if (current != null && res.statusCode == 404) {
-        res = await Request().get(
-          Api.latestApp,
-          options: Options(
-            headers: {'user-agent': BrowserUa.mob},
-            extra: {'account': const NoAccount()},
-            validateStatus: (status) => status != null && status < 500,
-          ),
-        );
+      if (current != null && res.statusCode != 200) {
+        final notes = await _fallback.notes(current.tag);
+        if (notes != null) {
+          SmartDialog.dismiss(status: SmartStatus.loading);
+          _showNotes(current.tag, notes);
+          return;
+        }
+        // 本地构建尚未发布该标签时，展示最新正式版并标明实际版本。
+        if (res.statusCode == 404) res = await _getRelease(Api.latestApp);
       }
       SmartDialog.dismiss(status: SmartStatus.loading);
       final data = _asMap(res.data);
       final error = releaseNotesResponseError(
         statusCode: res.statusCode,
+        headers: res.headers,
         data: data,
       );
       if (error != null) {
         SmartDialog.showToast(error);
         return;
       }
-      final tag =
-          data!['tag_name']?.toString().trim().isNotEmpty == true
-          ? data['tag_name'].toString().trim()
-          : (current?.tag ?? 'Release Notes');
-      final body = formatReleaseNotesBody(data['body']);
-      final htmlUrl =
-          data['html_url']?.toString().trim().isNotEmpty == true
-          ? data['html_url'].toString().trim()
-          : '${Constants.sourceCodeUrl}/releases/tag/${Uri.encodeComponent(tag)}';
-
-      SmartDialog.show(
-        animationType: SmartAnimationType.centerFade_otherSlide,
-        builder: (_) => _ReleaseNotesDialog(
-          tag: tag,
-          body: body,
-          releaseUrl: htmlUrl,
-        ),
+      final tag = data!['tag_name']?.toString().trim();
+      _showNotes(
+        tag == null || tag.isEmpty ? current?.tag ?? 'Release Notes' : tag,
+        formatReleaseNotesBody(data['body']),
       );
     } catch (e) {
       SmartDialog.dismiss(status: SmartStatus.loading);
       if (kDebugMode) debugPrint('failed to load release notes: $e');
       SmartDialog.showToast('获取更新说明失败：网络请求异常，请检查网络或代理');
     }
+  }
+
+  static void _showNotes(String tag, String body) {
+    SmartDialog.show(
+      animationType: SmartAnimationType.centerFade_otherSlide,
+      builder: (_) => _ReleaseNotesDialog(
+        tag: tag,
+        body: body,
+        releaseUrl:
+            '${Constants.sourceCodeUrl}/releases/tag/${Uri.encodeComponent(tag)}',
+      ),
+    );
   }
 
   // 下载适用于当前系统的安装包。Android 先探测 ModelScope 镜像，失败后使用 GitHub 资产。
