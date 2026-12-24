@@ -1,0 +1,9 @@
+{
+  "hosts": [
+    "https://first.example.org",
+    "https://second.example.org"
+  ],
+  "path": "/live.m3u8",
+  "preferred": 0,
+  "selected": 1
+}

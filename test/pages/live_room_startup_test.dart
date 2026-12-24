@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:convert';
+
+import 'package:PiliPlus/models_new/live/live_room_play_info/codec.dart';
 
 import 'package:PiliPlus/models_new/live/live_room_play_info/stream.dart'
     as live;
@@ -12,6 +15,10 @@ class _LiveRoom extends LiveRoomController {
   _LiveRoom() : super('live-startup', roomId: 1);
 
   final opening = Completer<void>();
+  final selection = Completer<int>();
+  @override
+  Future<int> selectLiveCdn(CodecItem item, int preferredIndex) =>
+      selection.future;
   bool? viewReadyAtOpen;
   int playerInitCount = 0;
 
@@ -39,6 +46,50 @@ void main() {
   tearDownAll(() async {
     await Hive.close();
     await directory.delete(recursive: true);
+  });
+
+  final sample = jsonDecode(
+    File('test/fixtures/live-line-selection.json').readAsStringSync(),
+  );
+  final reference = jsonDecode(
+    File('test/ref/fate/live-line-selection').readAsStringSync(),
+  );
+
+  _LiveRoom createRoom() => _LiveRoom()
+    ..isVertical.value = true
+    ..stream = [
+      live.Stream.fromJson({
+        'protocol_name': 'http_hls',
+        'format': [
+          {
+            'format_name': 'ts',
+            'codec': [
+              {
+                'codec_name': 'avc',
+                'current_qn': 80,
+                'accept_qn': [80],
+                'base_url': sample['path'],
+                'url_info': [
+                  for (final host in sample['hosts'])
+                    {'host': host, 'extra': ''},
+                ],
+              },
+            ],
+          },
+        ],
+      }, null),
+    ];
+
+  test('自动选线后菜单与播放地址一致', () async {
+    final room = createRoom();
+    final startup = room.initLiveUrl(
+      autoCdn: true,
+      liveUrlIndex: sample['preferred'],
+    );
+    room.selection.complete(sample['selected']);
+    room.opening.complete();
+    await startup;
+    expect([room.liveUrlIndex, room.videoUrl, room.playerInitCount], reference);
   });
 
   test('直播媒体打开前就允许视图挂载', () async {

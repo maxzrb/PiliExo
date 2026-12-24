@@ -1,0 +1,22 @@
+{
+  "valid": [
+    0,
+    false
+  ],
+  "empty": [
+    1,
+    false
+  ],
+  "html": [
+    1,
+    false
+  ],
+  "failed": [
+    1,
+    false
+  ],
+  "stalled": [
+    0,
+    false
+  ]
+}

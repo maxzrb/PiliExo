@@ -102,7 +102,8 @@ class LiveRoomController extends GetxController
   final plPlayerController = PlPlayerController.getInstance(isLive: true);
 
   @override
-  bool get ownsLivePlayback => plPlayerController.isLive &&
+  bool get ownsLivePlayback =>
+      plPlayerController.isLive &&
       PlPlayerController.playOwner == (tag: heroTag, type: null);
 
   void startService({bool startTrace = true, bool startDM = true}) {
@@ -208,7 +209,7 @@ class LiveRoomController extends GetxController
           streamIndex: streamIndex,
           formatIndex: formatIndex,
           codecIndex: codecIndex,
-          liveUrlIndex: liveUrlIndex,
+          liveUrlIndex: _preferredUrlIndex,
           autoCdn: true,
         ),
       ]);
@@ -222,6 +223,7 @@ class LiveRoomController extends GetxController
   int formatIndex = 0;
   int codecIndex = 0;
   int liveUrlIndex = 0;
+  int _preferredUrlIndex = 0;
   bool _isWiFi = true;
   List<String>? _liveStreamSessionOverride;
 
@@ -254,6 +256,18 @@ class LiveRoomController extends GetxController
     codecIndex = selected.codecIndex;
   }
 
+  Future<int> selectLiveCdn(CodecItem item, int preferredIndex) {
+    if (!Platform.isAndroid) return Future.value(preferredIndex);
+    return pickFastestLiveCdn(
+      urls: [
+        for (var i = 0; i < item.urlInfo.length; i++)
+          VideoUtils.getLiveCdnUrl(item, index: i),
+      ],
+      preferredIndex: preferredIndex,
+      trace: liveStartupTrace,
+    );
+  }
+
   Future<void> initLiveUrl({
     int streamIndex = 0,
     int formatIndex = 0,
@@ -264,33 +278,31 @@ class LiveRoomController extends GetxController
     this.streamIndex = streamIndex;
     this.formatIndex = formatIndex;
     this.codecIndex = codecIndex;
-    this.liveUrlIndex = liveUrlIndex;
 
     final streamItem = stream.getOrFirst(streamIndex);
     final formatItem = streamItem.format.getOrFirst(formatIndex);
     final CodecItem item = formatItem.codec.getOrFirst(codecIndex);
+    if (liveUrlIndex < 0 || liveUrlIndex >= item.urlInfo.length) {
+      liveUrlIndex = 0;
+    }
+    if (!autoCdn) _preferredUrlIndex = liveUrlIndex;
     acceptQnList = item.acceptQn;
     // 以服务端返回的码率为准
     currentQn.value = item.currentQn;
     final isHls =
         (streamItem.protocolName ?? '').contains('hls') ||
         VideoUtils.getLiveCdnUrl(item, index: liveUrlIndex).contains('.m3u8');
-    if (autoCdn && Platform.isAndroid && isHls && item.urlInfo.length > 1) {
+    if (autoCdn && isHls && item.urlInfo.length > 1) {
       liveStartupTrace(
         'cdn.probe.begin preferred=$liveUrlIndex '
         'candidates=${item.urlInfo.length}',
       );
-      final selected = await pickFastestLiveCdn(
-        urls: [
-          for (var index = 0; index < item.urlInfo.length; index++)
-            VideoUtils.getLiveCdnUrl(item, index: index),
-        ],
-        preferredIndex: liveUrlIndex,
-        trace: liveStartupTrace,
-      );
+      final selected = await selectLiveCdn(item, liveUrlIndex);
+      if (isClosed) return;
       liveUrlIndex = selected;
       liveStartupTrace('cdn.probe.pick index=$selected');
     }
+    this.liveUrlIndex = liveUrlIndex;
     videoUrl = VideoUtils.getLiveCdnUrl(item, index: liveUrlIndex);
     liveStartupTrace(
       'source protocol=${streamItem.protocolName} '

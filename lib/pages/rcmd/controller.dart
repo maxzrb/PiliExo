@@ -14,6 +14,8 @@ import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:collection/collection.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
+import 'package:get/get.dart' show BoolExtension;
 
 typedef _RcmdBatchContext = ({
   Account account,
@@ -39,6 +41,7 @@ class RcmdController
   _RcmdBatchContext? _batchContext;
   static const _pendingMaxAge = Duration(minutes: 30);
   double _lastScrollOffset = 0;
+  final manualLoad = false.obs;
   bool _replaceOnNextBatch = false;
   bool _refreshRequested = false;
   Future<void>? _loadingFuture;
@@ -65,13 +68,32 @@ class RcmdController
     final position = scrollController.position;
     final movingDown = position.pixels > _lastScrollOffset;
     _lastScrollOffset = position.pixels;
-    if (Pref.rcmdLoadLimit > 0 &&
+    if (!manualLoad.value &&
         !isLoading &&
         movingDown &&
         position.extentBefore > 0 &&
         position.extentAfter < 200) {
       onLoadMore();
     }
+  }
+
+  // 首屏太短时没有滚动事件，只在成功追加内容后按布局结果继续补页。
+  void _fillViewport() {
+    if (Pref.rcmdLoadLimit != 0) return;
+    final generation = _generation;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (generation != _generation) return;
+      if (isClosed ||
+          isLoading ||
+          manualLoad.value ||
+          scrollController.positions.length != 1) {
+        return;
+      }
+      final position = scrollController.position;
+      if (position.hasContentDimensions && position.extentAfter < 200) {
+        onLoadMore();
+      }
+    });
   }
 
   @override
@@ -191,6 +213,9 @@ class RcmdController
         final items = _pendingVideos.sublist(0, count);
         _pendingVideos.removeRange(0, count);
         if (_pendingVideos.isEmpty) _pendingFetchedAt = null;
+        // 空批次保留原列表和下一页游标。只有用户明确重试才能继续请求。
+        manualLoad.value = items.isEmpty;
+        if (!isRefresh && items.isEmpty) return;
         if (isRefresh) {
           int? nextRefreshAt;
           if (enableSaveLastData && !_replaceOnNextBatch) {
@@ -212,7 +237,9 @@ class RcmdController
         }
         _replaceOnNextBatch = false;
         page++;
+        if (items.isNotEmpty) _fillViewport();
       } else if (res case Error failure) {
+        if (!isRefresh) manualLoad.value = true;
         if (isRefresh &&
             (_replaceOnNextBatch ||
                 !enableSaveLastData ||

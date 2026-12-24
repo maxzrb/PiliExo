@@ -1,0 +1,87 @@
+[
+  {
+    "case": "valid",
+    "nodes": [
+      [
+        200,
+        "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n",
+        0
+      ],
+      [
+        503,
+        "",
+        0
+      ]
+    ],
+    "preferred": 1,
+    "budgetMs": 1500
+  },
+  {
+    "case": "empty",
+    "nodes": [
+      [
+        200,
+        "",
+        0
+      ],
+      [
+        200,
+        "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n",
+        120
+      ]
+    ],
+    "preferred": 1,
+    "budgetMs": 1500
+  },
+  {
+    "case": "html",
+    "nodes": [
+      [
+        200,
+        "<html>temporarily unavailable</html>",
+        0
+      ],
+      [
+        200,
+        "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n",
+        120
+      ]
+    ],
+    "preferred": 1,
+    "budgetMs": 1500
+  },
+  {
+    "case": "failed",
+    "nodes": [
+      [
+        503,
+        "",
+        0
+      ],
+      [
+        502,
+        "",
+        0
+      ]
+    ],
+    "preferred": 1,
+    "budgetMs": 1500
+  },
+  {
+    "case": "stalled",
+    "nodes": [
+      [
+        200,
+        "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n",
+        0
+      ],
+      [
+        200,
+        null,
+        0
+      ]
+    ],
+    "preferred": 1,
+    "budgetMs": 350
+  }
+]
