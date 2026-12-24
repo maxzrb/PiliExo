@@ -1,5 +1,7 @@
 # PiliExo AI 工作状态
 
+- 2026-12-24 23:16 [`v26.12.24.1`](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.24.1) 已发布并设为 Latest，[ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.24.1) 已同步。应用 `26.12.24+1`，Android `versionCode=60`，标签及 AOT 对应源码 `6270e087418cd6cf5d17ca9c6d5e653564ff092b`。基线 `3b4d692ce6`，另修复全范围 PQ 暗部抬升。两架构均已本地构建并核验正式签名，ARM64 真机覆盖、冷启动、列表、播放和返回手势通过。后续测试继续沿用该版本号。GitHub Actions 保持禁用。
+
 - 2026-12-20 17:08 四批合并审查修复覆盖包（已安装，同版本覆盖 58/26.12.12）：补齐 Flutter 3.50 下弹幕屏蔽 FAB 显式加号图标（child 缺省不再渲染默认加号），并恢复上游缓存列表“听音频”（AudioController 离线本地分 P 队列、上一/下一首、本地 SponsorBlock 与媒体通知），抽出 OfflineAudioIndex.resolve 并加 FATE 回归。源码提交 `f89799f20b70e2e48202c704e7978d7dc84ed6ff`。Flutter 全量 448/448（新增 7 项离线索引测试）、全量 analyze 0 error / 0 warning（79 条既有 info）、mpv 长按倍速 13 项回归通过。arm64 覆盖包 `33,193,647` bytes / `9b28a8531537377e7e77347dd60b99a4136bdc6496e83d7020e7392f5adae61b`，`verify_release_apk.py` 确认 AOT 提交与版本一致、单 ABI、定制 mpv；V2 正式证书 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`、16 KB 对齐通过。已覆盖安装 NTH-AN00，冷启动到「推荐」页可正常加载。边界：设备无缓存条目，「听音频」实机路径未跑通（仅有静态与单测证据）；弹幕屏蔽加号为 Flutter 源码与静态确认，未进入规则页实机点按；长按倍速代码本次未改，沿用此前真机复测。本轮为同版本覆盖，未新建标签、未推送发布。
 
 - 2026-12-12 19:25 `v26.12.12.1` 已正式发布并设为 GitHub Latest。源码、annotated tag 指向 `b801439bf809042691becdc2fb01e1f85676b495`，tag object `40660f59b24521e6df758a85ae9f554c47ca26fc`；应用 `26.12.12+1`、Android `versionCode=58`。Flutter 全量 406/406、源码作用域 analyze 0 error / 0 warning（65 条既有 info）、双 ABI 本机构建和正式证书校验通过。arm64 `33,007,633` bytes / `c4a6329771646c571fcc1e95ddb1456306aa285cfe10feb8f822817f17d3f143`，v7a `33,072,775` bytes / `ce6b112f72af8a8bb33a4a9e6fa934cf0bc58f2892cbc1b124ffbcc4737e7d97`。GitHub 三资产 digest 与本地一致，ModelScope `releases/v26.12.12.1/` 上传 3/3，两个 APK HEAD 长度和 `X-Linked-ETag` 一致。最终 arm64 已覆盖安装 MEP-AN00，设备哈希一致，用户明确完成核验；Actions 保持关闭。
@@ -3423,3 +3425,14 @@ be84b8113b0eb8504b204f481bab021ad45a75ef8d0c764f86486469a21982a7  PiliExo_androi
 - 工具链：使用新解压并校验的 Flutter `3.50.3`（Dart `3.14.3`）、JDK `21.0.13.1+2`；26 个 framework Android 补丁与 `material_ui 1.14.0` 的 9 个补丁已应用，锁文件保持 1220 原始版本。`media_kit` 三份预编译 JAR 经镜像下载并逐份匹配插件声明 SHA-256 后复用，Gradle 根工程剔除输出副本中的 stock `libmpv.so`，定制 HDR 核心检查通过。
 - 候选（复用当前正式版本号，按发布流程不提前占用新版本）：源码提交 `44cea12f0`，应用 `26.12.20+1`、Android `versionCode=59`。产物位于 `dist/integration/cdn-pcdn-port-20261224/`：arm64 `33,193,961` bytes / SHA-256 `2560e2910599cab064726ba4af7a4e4f573c7a22c6d07f0d94c4ee5b0096fcd0`；armeabi-v7a `33,280,354` bytes / SHA-256 `c28be040542bad067c34cc2a9c5703f8cfe3a4ef9d747792a0adacf38c44eac7`；`SHA256SUMS.txt` 为 `262` bytes。`verify_release_apk.py` 通过 AOT 提交、版本、定制 `libmpv` 和插件注册检查；`apksigner` 确认原正式 V2 证书 `b96dcddf…`；`zipalign -c -P 16 4` 通过；`aapt2` 确认包名 `com.maxzrb.piliexo`、版本 `26.12.20 / 59` 和单 ABI。
 - 本轮未创建新 tag、未创建或上传正式 Release，也未声称完成真机安装/冷启动验收；候选待用户用两条问题视频及阿里云/腾讯云/华为云选项实测。正式发布时再按当天日期和既有全局 `versionCode + 1` 更新版本文件并在新发布提交上重建，不能直接复用候选作为正式资产。
+
+### 2026-12-24 23:19 - Codex
+
+- [DONE] 发布 v26.12.24.1。以 `3b4d692ce6` 为基线，补齐字幕文档标记和原生 PQ 暗部修复。正式提交 `6270e087418cd6cf5d17ca9c6d5e653564ff092b`，附注标签对象 `a9cdcfa475a6c3c0c31c25284148ac43c6036327`。主分支快进，标签固定在 AOT 源码，旧标签未移动。本次没有新增上游同步。
+- 本机 Flutter 3.50.3、Gradle 9.5、正式 V2 签名。Flutter 469、Android 24、Python 工具 21、原生策略 7 项全部通过。独立源码副本分析 0 错误、0 警告、167 条提示。29 个原生插件及打包后注册器、AOT、定制 mpv、FFmpeg、R8、16 KB 对齐均通过。
+- 双 ABI 未修版重建与原库逐字节相同。原 0.001 nit 样例被抬至约 0.005 nit。修复后同组 PQ 最大误差 0.000606147，HLG 0.000024，原容差 0.001955034。EGL 元数据、P5 样例解码、动态与静态元数据样例、布局、迟帧策略和分轨回跳通过。静态解析研究补丁只用于固定样例。
+- MEP-AN00 上 ARM64 从 59 覆盖到 60，回读哈希一致，首次安装时间保留。冷启动两次可用，推荐、动态、直播、4K HEVC 播放与暂停恢复、预测返回停住续拖、取消和完成通过。通知遮挡的首次采样已重试。熄屏恢复 60000 ms。未实机运行 ARMv7，未逐项核验所有 HDR 片源、音轨及画中画组合。更新入口以既有测试、公开 Latest 和两下载源核验，未在旧版手机端再走一次在线更新。
+- [GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.24.1) 及 [ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.24.1) 各三份文件与本地 `dist/release/v26.12.24.1/` 一致。双 APK 的 GitHub digest、镜像长度及 X-Linked-ETag 均相符，镜像校验清单下载比对通过。默认分支 README 与本地一致。
+- `PiliExo_android_v26.12.24.1_arm64-v8a.apk`（33,133,671 字节）的 SHA-256 为 `9ff5ee2ebad88e1cde464492ded02e3248e9dbdbadd73c8763f057ca37a51132`。
+- `PiliExo_android_v26.12.24.1_armeabi-v7a.apk`（33,223,805 字节）的 SHA-256 为 `0100c09a0c23bf86223363548ff44995fd069f9fb8374c756a09085a5cdb86e4`。
+- `SHA256SUMS.txt`（218 字节）的 SHA-256 为 `72aecc5d836d084a7c08ece585bda2109cc1c300d9d0d15bb1ae9d8178640671`。
