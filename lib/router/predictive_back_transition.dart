@@ -165,6 +165,7 @@ class _PredictiveBackGestureDetectorState
   double _commitStartProgress = 0;
   bool _gestureStarted = false;
   Ticker? _previewFrames;
+  double? _pendingProgress;
 
   bool get _isEnabled =>
       widget.route.isCurrent && widget.route.popGestureEnabled;
@@ -178,9 +179,8 @@ class _PredictiveBackGestureDetectorState
     });
     _gestureStarted = true;
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onAppPointer);
-    // 手势回调可能紧接在同一显示周期的 Flutter 帧之前到达。拖动期间
-    // 保持下一帧已排队，让每次显示同步都能使用最新的手势进度。
-    (_previewFrames ??= createTicker((_) {})).start();
+    // 提前排队一帧接收首个移动事件；没有新进度时不再空转。
+    (_previewFrames ??= createTicker(_onPreviewFrame)).start();
     final routeProgress = 1 - backEvent.progress;
     PredictiveBackDriver._begin(widget.route, routeProgress, _exitSide);
     widget.route.handleStartBackGesture(progress: routeProgress);
@@ -190,13 +190,31 @@ class _PredictiveBackGestureDetectorState
   @override
   void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
     if (!_gestureStarted) return;
-    final routeProgress = 1 - backEvent.progress;
+    final next = 1 - backEvent.progress;
+    if (next == (_pendingProgress ?? widget.route.animation!.value)) return;
+    _pendingProgress = next;
+    if (!_previewFrames!.isActive) _previewFrames!.start();
+  }
+
+  void _onPreviewFrame(Duration elapsed) {
+    // 同一帧只消费最后一次位置。连续移动时保持下一帧已排队。
+    if (!_flushPreview()) _previewFrames!.stop();
+  }
+
+  bool _flushPreview() {
+    final progress = _pendingProgress;
+    _pendingProgress = null;
+    if (progress == null ||
+        !widget.route.isCurrent ||
+        progress == widget.route.animation!.value) {
+      return false;
+    }
     PredictiveBackDriver.update(
       widget.route,
-      Curves.easeOutCubic.transform(routeProgress),
+      Curves.easeOutCubic.transform(progress),
     );
-    // 路由动画已驱动页面绘制，手势进度不需要再触发一次状态更新。
-    widget.route.handleUpdateBackGestureProgress(progress: routeProgress);
+    widget.route.handleUpdateBackGestureProgress(progress: progress);
+    return true;
   }
 
   @override
@@ -222,9 +240,11 @@ class _PredictiveBackGestureDetectorState
     widget.route.handleCommitBackGesture();
   }
 
-  void _stopPreview() {
+  void _stopPreview({bool disposing = false}) {
     _gestureStarted = false;
     _previewFrames?.stop();
+    // 不能让同一帧的松手越过尚未绘制的最后一个手势位置。
+    if (!disposing) _flushPreview();
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onAppPointer);
   }
 
@@ -248,7 +268,7 @@ class _PredictiveBackGestureDetectorState
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    if (_gestureStarted) _stopPreview();
+    if (_gestureStarted) _stopPreview(disposing: true);
     _previewFrames?.dispose();
     super.dispose();
   }

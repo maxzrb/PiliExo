@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart' show popScope;
 import 'package:PiliPlus/common/widgets/image_viewer/hero_dialog_route.dart';
@@ -248,23 +250,58 @@ void main() {
     expect(detail, findsNothing);
   });
 
-  testWidgets('预测性返回拖动期间逐帧调度，取消和提交后停止', (tester) async {
+  testWidgets('预测性返回按帧合并，停住后休眠，继续拖动及时恢复', (tester) async {
+    final inputs = jsonDecode(
+      File('test/fixtures/predictive_back_ticks/input.json').readAsStringSync(),
+    ) as List;
+    final reference = jsonDecode(
+      File('test/ref/fate/predictive-back-ticks').readAsStringSync(),
+    );
     await _launch(tester, style: PredictiveBackStyle.zoomFade);
     unawaited(Get.toNamed<void>('/details?id=1'));
     await tester.pumpAndSettle();
+    final detail = find.text('详情 1: null');
+    final route = ModalRoute.of(tester.element(detail))!;
+    final opacity = _transitionPart(detail, 'predictive-back-opacity');
+    Future<void> update(double progress) => _sendBackGesture(
+      tester,
+      MethodCall('updateBackGestureProgress', {
+        'touchOffset': const <double>[160, 300],
+        'progress': progress,
+        'swipeEdge': 0,
+      }),
+    );
 
-    expect(tester.binding.hasScheduledFrame, isFalse);
     for (final finish in ['cancelBackGesture', 'commitBackGesture']) {
       await _startGesture(tester);
-      await _moveGesture(tester);
-      for (var i = 0; i < 4; i++) {
+      await tester.pump();
+      final actual = <List<Object>>[];
+      var writes = 0;
+      void countWrite() => writes++;
+      route.animation!.addListener(countWrite);
+      for (final events in inputs.cast<List>()) {
+        writes = 0;
+        for (final progress in events.cast<double>()) {
+          await update(progress);
+        }
         await tester.pump(const Duration(milliseconds: 11));
-        expect(tester.binding.hasScheduledFrame, isTrue);
+        actual.add([
+          (tester.widget<Opacity>(opacity).opacity * 100).round(),
+          writes,
+          tester.binding.hasScheduledFrame,
+        ]);
       }
-
-      await _finishGesture(tester, finish);
+      route.animation!.removeListener(countWrite);
+      expect(actual, reference);
+      // 最后一次进度和松手在同一帧到达，必须从该位置继续补完。
+      await update(0.75);
+      await _sendBackGesture(tester, MethodCall(finish));
+      await tester.pump();
+      expect(tester.widget<Opacity>(opacity).opacity, closeTo(0.25, 0.001));
+      await tester.pumpAndSettle();
       expect(tester.binding.hasScheduledFrame, isFalse);
     }
+    expect(detail, findsNothing);
   });
 
   testWidgets('跟手方向中背景页逆着左右手势镜像归位', (tester) async {
