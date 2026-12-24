@@ -1,5 +1,7 @@
 # PiliExo AI 工作状态
 
+- 2026-12-24 23:36 本地候选 `92862ff51a`（`fix/release-rate-limit-261224`）已修复无依据的 GitHub 限流提示，增加本版日志离线显示和 Android 更新校验清单备用路径。仅本地验证，未构建新 APK、未安装、未推送。当前正式版仍为 `v26.12.24.1`。
+
 - 2026-12-24 23:16 [`v26.12.24.1`](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.24.1) 已发布并设为 Latest，[ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.24.1) 已同步。应用 `26.12.24+1`，Android `versionCode=60`，标签及 AOT 对应源码 `6270e087418cd6cf5d17ca9c6d5e653564ff092b`。基线 `3b4d692ce6`，另修复全范围 PQ 暗部抬升。两架构均已本地构建并核验正式签名，ARM64 真机覆盖、冷启动、列表、播放和返回手势通过。后续测试继续沿用该版本号。GitHub Actions 保持禁用。
 
 - 2026-12-20 17:08 四批合并审查修复覆盖包（已安装，同版本覆盖 58/26.12.12）：补齐 Flutter 3.50 下弹幕屏蔽 FAB 显式加号图标（child 缺省不再渲染默认加号），并恢复上游缓存列表“听音频”（AudioController 离线本地分 P 队列、上一/下一首、本地 SponsorBlock 与媒体通知），抽出 OfflineAudioIndex.resolve 并加 FATE 回归。源码提交 `f89799f20b70e2e48202c704e7978d7dc84ed6ff`。Flutter 全量 448/448（新增 7 项离线索引测试）、全量 analyze 0 error / 0 warning（79 条既有 info）、mpv 长按倍速 13 项回归通过。arm64 覆盖包 `33,193,647` bytes / `9b28a8531537377e7e77347dd60b99a4136bdc6496e83d7020e7392f5adae61b`，`verify_release_apk.py` 确认 AOT 提交与版本一致、单 ABI、定制 mpv；V2 正式证书 `b96dcddf19e446c391c25002ac1d3098fbfad0248ebe6f7a2384b4f67dbb8f51`、16 KB 对齐通过。已覆盖安装 NTH-AN00，冷启动到「推荐」页可正常加载。边界：设备无缓存条目，「听音频」实机路径未跑通（仅有静态与单测证据）；弹幕屏蔽加号为 Flutter 源码与静态确认，未进入规则页实机点按；长按倍速代码本次未改，沿用此前真机复测。本轮为同版本覆盖，未新建标签、未推送发布。
@@ -3436,3 +3438,9 @@ be84b8113b0eb8504b204f481bab021ad45a75ef8d0c764f86486469a21982a7  PiliExo_androi
 - `PiliExo_android_v26.12.24.1_arm64-v8a.apk`（33,133,671 字节）的 SHA-256 为 `9ff5ee2ebad88e1cde464492ded02e3248e9dbdbadd73c8763f057ca37a51132`。
 - `PiliExo_android_v26.12.24.1_armeabi-v7a.apk`（33,223,805 字节）的 SHA-256 为 `0100c09a0c23bf86223363548ff44995fd069f9fb8374c756a09085a5cdb86e4`。
 - `SHA256SUMS.txt`（218 字节）的 SHA-256 为 `72aecc5d836d084a7c08ece585bda2109cc1c300d9d0d15bb1ae9d8178640671`。
+
+### 2026-12-24 23:36 - Codex
+
+- 用户报告开启代理时检查更新和日志一起失败。本机使用应用 User-Agent 访问两个 API 均返回 200，手机出口未确认。旧实现把无配额证据的 403 也当作限流，固定响应测试先失败，修复后通过。
+- 本地源码 `92862ff51a`。构建时将同版本说明编码后注入，离线显示。Android 接口异常时读取 Latest 附件的 SHA256SUMS.txt，要求双架构、同一标签并保留 SHA-256 校验。所有 GitHub 域名均不可用时仍无法查询最新版本。
+- 使用实际 `pili_release.json` 的 Flutter 全量测试 480/480 通过，含 33 项更新相关测试，五个变更 Dart 文件分析无问题。未修改已发布资产或手机。
