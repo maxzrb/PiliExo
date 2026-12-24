@@ -49,7 +49,9 @@ import 'package:PiliPlus/plugin/pl_player/utils/live_startup_trace.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/live_video_startup.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/media_bitrate.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_runtime_observer.dart';
-import 'package:PiliPlus/plugin/pl_player/utils/playback_drop_accounting.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/playback_insight_builder.dart'
+    as insight;
+import 'package:PiliPlus/plugin/pl_player/utils/playback_insight_publisher.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/playback_requests.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/playback_rate_coordinator.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/playback_seek_policy.dart';
@@ -134,12 +136,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ValueNotifier(null);
 
   /// 播放器洞察面板使用的实时数据。
-  final ValueNotifier<PlaybackInsightSnapshot> playbackInsight = ValueNotifier(
-    const PlaybackInsightSnapshot(),
+  ValueNotifier<PlaybackInsightSnapshot> get playbackInsight =>
+      _insights.snapshot;
+  late final _insights = PlaybackInsightPublisher(
+    read: _readPlaybackInsight,
+    poll: () => _mpvRuntimeObserver?.poll(),
   );
   PlaybackTelemetry _playbackTelemetry = const PlaybackTelemetry();
-  final _insightClock = Stopwatch()..start();
-  final _dropAccounting = PlaybackDropAccounting();
   num? _media3VideoBitrateBitsPerSecond;
   num? _media3AudioBitrateBitsPerSecond;
   num? _media3MediaBitrateBitsPerSecond;
@@ -150,11 +153,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   int _hdrTraceSource = 0;
   int _hdrTraceOperation = 0;
   Timer? _bandwidthRefreshTimer;
-  Timer? _startupDropMaskTimer;
-  Timer? _longPressDropRecoveryTimer;
   Timer? _completedSeekGuardTimer;
   Duration? _completedSeekRecoveryTarget;
-  static const _longPressDropRecoveryDuration = Duration(milliseconds: 500);
   static const _completedSeekGuardDuration = Duration(seconds: 5);
   bool _hdrFallbackInProgress = false;
   bool _hdrFallbackToastShown = false;
@@ -243,13 +243,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   void _resetPlaybackInsight() {
     if (HdrSwitchTrace.enabled) _stopHdrTrace();
-    _longPressDropRecoveryTimer?.cancel();
-    _longPressDropRecoveryTimer = null;
     _finishCompletedSeekRecovery();
     _stopBandwidthRefresh();
-    _startupDropMaskTimer?.cancel();
-    _startupDropMaskTimer = null;
-    _dropAccounting.reset();
     _playbackTelemetry = const PlaybackTelemetry();
     _media3VideoBitrateBitsPerSecond = null;
     _media3AudioBitrateBitsPerSecond = null;
@@ -258,151 +253,31 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _mpvRuntimeObserver = null;
     _mpvMediaBitrateSampler?.reset();
     _mpvMediaBitrateSampler = null;
-    playbackInsight.value = const PlaybackInsightSnapshot();
+    _insights.reset();
   }
 
   PlaybackInsightSnapshot get playbackInsightSnapshot => playbackInsight.value;
 
-  PlaybackInsightSnapshot get _rawPlaybackInsightSnapshot {
+  PlaybackInsightSnapshot _readPlaybackInsight() {
     final hdr = _hdrMedia3Controller;
     if (hdr != null) {
-      final bufferedMs = (hdr.bufferedPosition - hdr.position).inMilliseconds
-          .clamp(0, 1 << 62);
-      final source = dataSource;
-      final telemetry = _playbackTelemetry.copyWith(
-        engine: _playbackTelemetry.engine.isEmpty ? 'Media3 原生 HDR' : null,
-        quality:
-            _playbackTelemetry.quality.isEmpty && source is HdrNetworkSource
-            ? '${source.qualityCode}'
-            : null,
-        resolution: _playbackTelemetry.resolution.isEmpty
-            ? _formatResolution(hdr.width, hdr.height)
-            : null,
-        videoBitrate:
-            _playbackTelemetry.videoBitrate.isEmpty &&
-                source.videoBitrate != null
-            ? _formatBitrate(source.videoBitrate)
-            : null,
-        audioBitrate:
-            _playbackTelemetry.audioBitrate.isEmpty &&
-                source.audioBitrate != null
-            ? _formatBitrate(source.audioBitrate)
-            : null,
-        bandwidthEstimate: _formatBitrate(_currentMediaBitrate()),
-        cdnHost: _playbackTelemetry.cdnHost.isEmpty
-            ? _mediaHost(source.videoSource)
-            : null,
-        cdnUri: _playbackTelemetry.cdnUri.isEmpty ? source.videoSource : null,
-      );
-      return PlaybackInsightSnapshot.fromTelemetry(
-        telemetry,
-        positionMs: hdr.position.inMilliseconds,
-        durationMs: hdr.duration.inMilliseconds,
-        forwardBufferMs: bufferedMs,
-        speed: hdr.speed,
-        isPlaying: hdr.isPlaying,
-        playWhenReady: hdr.playWhenReady,
-        isBuffering: hdr.isBuffering,
-        firstFrame: hdr.firstFrameRendered,
+      return insight.media3Snapshot(
+        hdr: hdr,
+        source: dataSource,
+        current: _playbackTelemetry,
+        bitrate: _currentMediaBitrate(),
       );
     }
-
     final player = _videoPlayerController;
     if (player == null) return const PlaybackInsightSnapshot();
-    final state = player.state;
-    final videoTrack = state.track.video;
-    final audioTrack = state.track.audio;
-    final videoParams = state.videoParams;
-    final audioParams = state.audioParams;
-    final metrics = _mpvRuntimeObserver?.metrics;
-    final source = dataSource;
-    final networkSource = source is NetworkSource ? source : null;
-    final declaredVideo = onlyPlayAudio.value ? null : networkSource;
-    final videoBitrate = _formatBitrate(
-      MediaBitrate.preferDeclared(dataSource.videoBitrate, videoTrack.bitrate),
-    );
-    final audioBitrate = _formatBitrate(
-      MediaBitrate.preferDeclared(dataSource.audioBitrate, audioTrack.bitrate),
-    );
-    final audioChannelLayout =
-        <String?>[
-          audioParams.hrChannels,
-          audioParams.channels,
-          audioTrack.channels,
-        ].firstWhere(
-          (value) => value?.isNotEmpty == true,
-          orElse: () => null,
-        );
-    final colorParts = [
-      videoParams.primaries,
-      videoParams.gamma,
-      videoParams.pixelformat,
-    ].whereType<String>().where((value) => value.isNotEmpty).toList();
-    final telemetry = PlaybackTelemetry(
-      engine: mpvHdrActive.value
-          ? (_mpvHdrController?.diagnostics.value['hdrActive'] == true
-                ? 'mpv 原生 HDR'
-                : 'mpv 原生输出')
-          : 'mpv 兼容播放器',
-      videoCodecString: declaredVideo?.videoCodecString ?? '',
-      videoMimeType: declaredVideo?.videoMimeType ?? '',
-      audioCodecString: networkSource?.audioCodecString ?? '',
-      audioMimeType: networkSource?.audioMimeType ?? '',
-      dolbyVisionProfile:
-          _mpvHdrController?.detectedDolbyVisionProfile?.toString() ?? '',
-      hdrType: _mpvHdrController?.hdrType ?? '',
-      droppedFramesAvailable:
-          _mpvRuntimeObserver?.metrics.droppedFramesAvailable ?? false,
-      droppedFrames: _mpvRuntimeObserver?.metrics.droppedFrames ?? 0,
-      recentDroppedFrames:
-          _mpvRuntimeObserver?.metrics.recentDroppedFrames ?? 0,
-      resolution: _formatResolution(state.width, state.height),
-      videoCodec: metrics?.videoCodec ?? videoTrack.codec ?? '',
-      videoColor: colorParts.join(' / '),
-      frameRate: _formatFrameRate(
-        DecoderOperatingRate.resolveFrameRate(
-          measured: metrics?.videoFrameRate,
-          selectedTrack: videoTrack.fps,
-          declared: onlyPlayAudio.value ? null : source.videoFrameRate,
-        ),
-      ),
-      videoDecoder: metrics?.videoDecoder ?? videoTrack.decoder ?? '',
-      videoDecoderType:
-          _mpvHdrController?.decoderType ??
-          (videoParams.hwPixelformat?.isNotEmpty == true ? '硬解' : ''),
-      videoBitrate: videoBitrate,
-      audioCodec: metrics?.audioCodec ?? audioTrack.codec ?? '',
-      audioSampleRate: _formatSampleRate(
-        audioParams.sampleRate ?? audioTrack.samplerate,
-      ),
-      audioChannelCount: _formatChannelCount(
-        audioParams.channelCount ?? audioTrack.channelscount,
-      ),
-      audioChannelLayout: audioChannelLayout ?? '',
-      audioDecoder: metrics?.audioDecoder ?? audioTrack.decoder ?? '',
-      audioBitrate: audioBitrate,
-      cdnHost: _mediaHost(dataSource.videoSource),
-      cdnUri: dataSource.videoSource,
-      bandwidthEstimate: _formatBitrate(_currentMediaBitrate()),
-      playerState: state.buffering
-          ? '缓冲中'
-          : state.playing
-          ? '播放中'
-          : '已暂停',
-    );
-    return PlaybackInsightSnapshot.fromTelemetry(
-      telemetry,
-      positionMs: state.position.inMilliseconds,
-      durationMs: state.duration.inMilliseconds,
-      forwardBufferMs: (state.buffer - state.position).inMilliseconds.clamp(
-        0,
-        1 << 62,
-      ),
-      speed: state.rate,
-      isPlaying: state.playing,
-      playWhenReady: state.playing,
-      isBuffering: state.buffering,
-      firstFrame: state.width > 0 && state.height > 0,
+    return insight.mpvSnapshot(
+      state: player.state,
+      source: dataSource,
+      metrics: _mpvRuntimeObserver?.metrics,
+      audioOnly: onlyPlayAudio.value,
+      nativeOutput: mpvHdrActive.value,
+      hdr: _mpvHdrController,
+      bitrate: _currentMediaBitrate(),
     );
   }
 
@@ -425,58 +300,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (_bandwidthRefreshTimer == null) return;
     _mpvRuntimeObserver?.poll();
     _playbackTelemetry = _playbackTelemetry.copyWith(
-      bandwidthEstimate: _formatBitrate(_currentMediaBitrate(sampleMpv: true)),
+      bandwidthEstimate: insight.formatBitrate(
+        _currentMediaBitrate(sampleMpv: true),
+      ),
     );
-    _publishPlaybackInsight(finishInterval: true);
+    _insights.publish(finishInterval: true);
   }
 
   void _notifyPlaybackInsight([Object? _]) {
-    _publishPlaybackInsight();
-  }
-
-  void _finishStartupDropMask() {
-    _startupDropMaskTimer = null;
-    _mpvRuntimeObserver?.poll();
-    _publishPlaybackInsight(finishInterval: true);
-  }
-
-  void _publishPlaybackInsight({bool finishInterval = false}) {
-    final raw = _rawPlaybackInsightSnapshot;
-    final now = _insightClock.elapsedMilliseconds;
-    if (raw.firstFrame && raw.isPlaying && _dropAccounting.firstFrame(now)) {
-      _startupDropMaskTimer?.cancel();
-      _startupDropMaskTimer = Timer(
-        const Duration(milliseconds: PlaybackDropAccounting.startupMaskMs),
-        _finishStartupDropMask,
-      );
-    }
-    if (raw.droppedFramesAvailable) {
-      _dropAccounting.sample(
-        raw.droppedFrames,
-        nowMs: now,
-        finishInterval: finishInterval,
-        isPlaying: raw.isPlaying,
-        isBuffering: raw.isBuffering,
-      );
-    }
-    playbackInsight.value = raw.withDropCounts(
-      droppedFrames: _dropAccounting.droppedFrames,
-      recentDroppedFrames: _dropAccounting.recentDroppedFrames,
-      excludedDroppedFrames: _dropAccounting.excludedDroppedFrames,
-    );
-  }
-
-  static String _formatResolution(int width, int height) =>
-      width > 0 && height > 0 ? '$width×$height' : '';
-
-  static String _formatBitrate(num? bitrate) {
-    if (bitrate == null || bitrate <= 0 || !bitrate.isFinite) {
-      return '';
-    }
-    if (bitrate >= 1000000) {
-      return '${(bitrate / 1000000).toStringAsFixed(2)} Mbps';
-    }
-    return '${(bitrate / 1000).toStringAsFixed(0)} kbps';
+    _insights.publish();
   }
 
   /// 原生属性查询只由采样定时器触发，界面getter和交互回调只读缓存。
@@ -521,21 +353,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   static num? _validBitrate(num? bitrate) {
     if (bitrate == null || bitrate <= 0 || !bitrate.isFinite) return null;
     return bitrate;
-  }
-
-  static String _formatFrameRate(num? frameRate, {String fallback = ''}) {
-    if (frameRate == null || frameRate <= 0) return fallback;
-    return '${frameRate.toStringAsFixed(2)} fps';
-  }
-
-  static String _formatSampleRate(num? sampleRate) {
-    if (sampleRate == null || sampleRate <= 0) return '';
-    return '${sampleRate.toStringAsFixed(0)} Hz';
-  }
-
-  static String _formatChannelCount(num? channelCount) {
-    if (channelCount == null || channelCount <= 0) return '';
-    return channelCount.toStringAsFixed(0);
   }
 
   static String _formatRawValue(num? value) {
@@ -593,8 +410,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     };
     return [space, transfer].whereType<String>().join(' / ');
   }
-
-  static String _mediaHost(String source) => Uri.tryParse(source)?.host ?? '';
 
   final RxInt buffered = RxInt(0);
 
@@ -2026,7 +1841,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         }
         dataSource = source.withAudioTrack(track);
         _media3AudioBitrateBitsPerSecond = _validBitrate(track.bitrate);
-        final audioBitrate = _formatBitrate(track.bitrate);
+        final audioBitrate = insight.formatBitrate(track.bitrate);
         if (audioBitrate.isNotEmpty) {
           _playbackTelemetry = _playbackTelemetry.copyWith(
             audioBitrate: audioBitrate,
@@ -2535,11 +2350,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             event.value<num>('representationWidth')?.toInt() ?? 0;
         final representationHeight =
             event.value<num>('representationHeight')?.toInt() ?? 0;
-        final resolution = _formatResolution(
+        final resolution = insight.formatResolution(
           representationWidth,
           representationHeight,
         );
-        final representationBitrate = _formatBitrate(
+        final representationBitrate = insight.formatBitrate(
           event.value<num>('representationBitrate'),
         );
         _playbackTelemetry = _playbackTelemetry.copyWith(
@@ -2556,10 +2371,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
               : null,
           audioMimeType: event.value<String>('audioMimeType'),
           audioCodecString: event.value<String>('audioCodecs'),
-          audioBitrate: _formatBitrate(source.audioBitrate),
+          audioBitrate: insight.formatBitrate(source.audioBitrate),
           cdnUri: source.videoSource,
-          cdnHost: _mediaHost(source.videoSource),
-          bandwidthEstimate: _formatBitrate(_currentMediaBitrate()),
+          cdnHost: insight.mediaHost(source.videoSource),
+          bandwidthEstimate: insight.formatBitrate(_currentMediaBitrate()),
           playerState: '缓冲中',
           lastEvent: '正在加载媒体',
         );
@@ -2572,7 +2387,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         height = event.value<num>('height')?.toInt() ?? height;
         final readyWidth = event.value<num>('width')?.toInt() ?? 0;
         final readyHeight = event.value<num>('height')?.toInt() ?? 0;
-        final resolution = _formatResolution(readyWidth, readyHeight);
+        final resolution = insight.formatResolution(readyWidth, readyHeight);
         _playbackTelemetry = _playbackTelemetry.copyWith(
           representation: event.value<String>('representation'),
           representationId: event.value<String>('representationId'),
@@ -2617,7 +2432,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           cdnUri: uri,
           cdnHost: uri == null || uri == _playbackTelemetry.cdnUri
               ? null
-              : _mediaHost(uri),
+              : insight.mediaHost(uri),
           playerState: event.value<String>('playerState'),
         );
         _onPositionChanged(Duration(milliseconds: positionMs));
@@ -2643,7 +2458,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             _validBitrate(_media3AudioBitrateBitsPerSecond),
             _validBitrate(event.value<num>('bitrate')),
           );
-          final bitrate = _formatBitrate(
+          final bitrate = insight.formatBitrate(
             MediaBitrate.preferDeclared(
               _validBitrate(dataSource.audioBitrate),
               _validBitrate(event.value<num>('bitrate')),
@@ -2653,10 +2468,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             audioCodec: event.value<String>('codec'),
             audioCodecString: event.value<String>('codecs'),
             audioMimeType: event.value<String>('mimeType'),
-            audioSampleRate: _formatSampleRate(
+            audioSampleRate: insight.formatSampleRate(
               event.value<num>('sampleRate'),
             ),
-            audioChannelCount: _formatChannelCount(
+            audioChannelCount: insight.formatChannelCount(
               event.value<num>('channelCount'),
             ),
             audioChannelLayout: _formatChannelLayout(
@@ -2673,16 +2488,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             _validBitrate(_media3VideoBitrateBitsPerSecond),
             _validBitrate(event.value<num>('bitrate')),
           );
-          final bitrate = _formatBitrate(
+          final bitrate = insight.formatBitrate(
             MediaBitrate.preferDeclared(
               _validBitrate(dataSource.videoBitrate),
               _validBitrate(event.value<num>('bitrate')),
             ),
           );
-          final frameRate = _formatFrameRate(event.value<num>('frameRate'));
+          final frameRate = insight.formatFrameRate(
+            event.value<num>('frameRate'),
+          );
           final videoWidth = event.value<num>('width')?.toInt() ?? 0;
           final videoHeight = event.value<num>('height')?.toInt() ?? 0;
-          final resolution = _formatResolution(videoWidth, videoHeight);
+          final resolution = insight.formatResolution(videoWidth, videoHeight);
           _playbackTelemetry = _playbackTelemetry.copyWith(
             videoCodec: event.value<String>('codec'),
             videoCodecString: event.value<String>('codecs'),
@@ -2742,7 +2559,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         final uri = event.value<String>('uri');
         _playbackTelemetry = _playbackTelemetry.copyWith(
           cdnUri: uri,
-          cdnHost: uri == null ? null : _mediaHost(uri),
+          cdnHost: uri == null ? null : insight.mediaHost(uri),
           lastEvent: event.type == 'loadStarted' ? '开始加载媒体' : '媒体加载完成',
         );
         break;
@@ -2750,7 +2567,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         final uri = event.value<String>('uri');
         _playbackTelemetry = _playbackTelemetry.copyWith(
           cdnUri: uri,
-          cdnHost: uri == null ? null : _mediaHost(uri),
+          cdnHost: uri == null ? null : insight.mediaHost(uri),
           lastError: event.value<String>('message'),
           lastEvent: '媒体加载失败',
         );
@@ -2779,11 +2596,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         final qualityCode = event
             .value<num>('representationQualityCode')
             ?.toInt();
-        final resolution = _formatResolution(
+        final resolution = insight.formatResolution(
           representationWidth,
           representationHeight,
         );
-        final representationBitrate = _formatBitrate(
+        final representationBitrate = insight.formatBitrate(
           event.value<num>('representationBitrate'),
         );
         _playbackTelemetry = _playbackTelemetry.copyWith(
@@ -3216,7 +3033,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (_hdrMedia3Controller case final hdr?) {
       danmakuController?.clear();
       try {
-        _beginDropTransition();
+        _insights.beginDropTransition();
         await hdr.seekTo(position);
         if (resumeAfterCompletedSeek) {
           await play(hideControls: false);
@@ -3233,7 +3050,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _mpvMediaBitrateSampler?.reset();
     danmakuController?.clear();
     try {
-      _beginDropTransition();
+      _insights.beginDropTransition();
       await _videoPlayerController?.seek(position);
       if (traceOperation != null && traceOperation == _hdrTraceOperation) {
         _recordHdrTrace('seek.reply');
@@ -3288,7 +3105,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (_hdrMedia3Controller case final hdr?) {
       if (isCurrent()) {
         final applied = hdr.setSpeed(speed);
-        _beginDropTransition();
+        _insights.beginDropTransition();
         await applied;
       }
       return;
@@ -3320,40 +3137,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         ]),
       );
     }
-    _beginDropTransition();
+    _insights.beginDropTransition();
     await applied;
-  }
-
-  void _beginDropTransition({bool reuseAllowance = false}) {
-    // 先建立容差，再收取后端计数并一次性发布过滤后的快照，避免先告警再排除。
-    _dropAccounting.speedTransition(
-      _insightClock.elapsedMilliseconds,
-      reuseAllowance: reuseAllowance,
-    );
-    _mpvRuntimeObserver?.poll();
-    _publishPlaybackInsight();
-  }
-
-  void _beginLongPressDropRecovery() {
-    // 先结清松手前的丢帧，正常播放及长按期间的统计不能被恢复窗口吞掉。
-    _finishLongPressDropRecovery();
-    _mpvRuntimeObserver?.poll();
-    _publishPlaybackInsight();
-    _dropAccounting.beginLongPressRecovery();
-    _longPressDropRecoveryTimer = Timer(
-      _longPressDropRecoveryDuration,
-      _finishLongPressDropRecovery,
-    );
-  }
-
-  void _finishLongPressDropRecovery() {
-    if (_longPressDropRecoveryTimer == null) return;
-    _longPressDropRecoveryTimer?.cancel();
-    _longPressDropRecoveryTimer = null;
-    // 在边界主动收取一次，避免每秒采样在窗口关闭后补算恢复期间的丢帧。
-    _mpvRuntimeObserver?.poll();
-    _publishPlaybackInsight();
-    _dropAccounting.endLongPressRecovery();
   }
 
   void _onPlaybackRateConfirmed(double speed) {
@@ -3373,7 +3158,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 用户选择的基础倍速不会被长按请求改写。
   Future<void> setPlaybackSpeed(double speed) {
-    _finishLongPressDropRecovery();
+    _insights.finishLongPressDropRecovery();
     longPressSpeedLocked.value = false;
     longPressStatus.value = false;
     return _rateCoordinator.setBaseRate(
@@ -3407,7 +3192,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       await seekTo(Duration.zero, userInitiated: userInitiated);
     }
 
-    if (!isPlaying) _beginDropTransition(reuseAllowance: repeat);
+    if (!isPlaying) _insights.beginDropTransition(reuseAllowance: repeat);
     if (_hdrMedia3Controller case final hdr?) {
       await hdr.play();
     } else {
@@ -3434,7 +3219,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _finishCompletedSeekRecovery();
     _playWhenReady = false;
     _stopBandwidthRefresh();
-    if (isPlaying) _beginDropTransition(reuseAllowance: true);
+    if (isPlaying) _insights.beginDropTransition(reuseAllowance: true);
     if (_hdrMedia3Controller case final hdr?) {
       await hdr.pause();
     } else {
@@ -3601,7 +3386,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (!val) {
       longPressSpeedLocked.value = false;
       if (!_rateCoordinator.isTemporary && !longPressStatus.value) return;
-      _beginLongPressDropRecovery();
+      _insights.beginLongPressDropRecovery();
       longPressStatus.value = false;
       await _rateCoordinator.endTemporary();
       return;
@@ -3611,7 +3396,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     if (val) {
       if (playerStatus.isPlaying) {
-        _finishLongPressDropRecovery();
+        _insights.finishLongPressDropRecovery();
         final target = longPressTargetSpeed;
         final applied = _rateCoordinator.beginTemporary(
           isMedia3Hdr ? target.clamp(0.1, 4.0).toDouble() : target,
@@ -4002,10 +3787,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     longPressSpeedLocked.value = false;
     longPressStatus.value = false;
     _rateCoordinator.dispose();
-    _startupDropMaskTimer?.cancel();
-    _startupDropMaskTimer = null;
-    _longPressDropRecoveryTimer?.cancel();
-    _longPressDropRecoveryTimer = null;
+    _insights.cancelTimers();
     _stopBandwidthRefresh();
     if (removeSafeArea) {
       showSystemBar();

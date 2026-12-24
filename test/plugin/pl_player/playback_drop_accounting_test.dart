@@ -1,3 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:PiliPlus/plugin/pl_player/models/playback_insight.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/playback_insight_publisher.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/playback_drop_accounting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -6,6 +11,54 @@ PlaybackDropAccounting stable() => PlaybackDropAccounting()
   ..sample(0, nowMs: 4000, finishInterval: true);
 
 void main() {
+  final input = jsonDecode(
+    File('test/fixtures/insight-windows.json').readAsStringSync(),
+  );
+  final ref = jsonDecode(
+    File('test/ref/fate/insight-windows').readAsStringSync(),
+  );
+
+  testWidgets('起播和松手各结算一次，切源取消未到期窗口', (tester) async {
+    var now = 0;
+    var raw = 0;
+    var polls = 0;
+    late PlaybackInsightSnapshot reading;
+    final publisher = PlaybackInsightPublisher(
+      read: () => reading = PlaybackInsightSnapshot(
+        droppedFramesAvailable: true,
+        droppedFrames: raw,
+        isPlaying: true,
+        firstFrame: true,
+        positionMs: now,
+      ),
+      poll: () => polls++,
+      elapsedMs: () => now,
+    );
+    final actual = <Object>[];
+    for (final row in input) {
+      final delta = row[0] - now;
+      now = row[0];
+      raw = row[1];
+      await tester.pump(Duration(milliseconds: delta));
+      switch (row[2]) {
+        case 'sample':
+          publisher.publish();
+        case 'release':
+          publisher.beginLongPressDropRecovery();
+        case 'reset':
+          publisher.reset();
+      }
+      final snapshot = publisher.snapshot.value;
+      actual.add([
+        snapshot.droppedFrames,
+        snapshot.excludedDroppedFrames,
+        polls,
+      ]);
+      if (now == 0) expect(identical(snapshot, reading), isTrue);
+    }
+    expect(actual, ref);
+  });
+
   test('首帧前的起播丢帧只排除五帧，首帧后 500ms 内整段排除', () {
     final c = PlaybackDropAccounting()
       ..sample(2, nowMs: 100)

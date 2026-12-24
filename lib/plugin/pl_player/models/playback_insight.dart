@@ -135,20 +135,28 @@ class PlaybackInsightSnapshot extends PlaybackTelemetry {
     required int droppedFrames,
     required int recentDroppedFrames,
     required int excludedDroppedFrames,
-  }) => PlaybackInsightSnapshot.fromTelemetry(
-    this,
-    positionMs: positionMs,
-    durationMs: durationMs,
-    forwardBufferMs: forwardBufferMs,
-    speed: speed,
-    isPlaying: isPlaying,
-    playWhenReady: playWhenReady,
-    isBuffering: isBuffering,
-    firstFrame: firstFrame,
-    droppedFrames: droppedFrames,
-    recentDroppedFrames: recentDroppedFrames,
-    excludedDroppedFrames: excludedDroppedFrames,
-  );
+  }) {
+    // 大多数采样没有新的掉帧，三个计数都一致时复用不可变快照。
+    if (this.droppedFrames == droppedFrames &&
+        this.recentDroppedFrames == recentDroppedFrames &&
+        this.excludedDroppedFrames == excludedDroppedFrames) {
+      return this;
+    }
+    return PlaybackInsightSnapshot.fromTelemetry(
+      this,
+      positionMs: positionMs,
+      durationMs: durationMs,
+      forwardBufferMs: forwardBufferMs,
+      speed: speed,
+      isPlaying: isPlaying,
+      playWhenReady: playWhenReady,
+      isBuffering: isBuffering,
+      firstFrame: firstFrame,
+      droppedFrames: droppedFrames,
+      recentDroppedFrames: recentDroppedFrames,
+      excludedDroppedFrames: excludedDroppedFrames,
+    );
+  }
 
   bool get hasMeasuredData =>
       resolution.isNotEmpty ||
