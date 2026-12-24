@@ -24,9 +24,18 @@ abstract final class VideoUtils {
     r'^https?://(?:upos-\w+-(?!302)\w+|(?:upos|proxy)-tf-[^/]+)\.(?:bilivideo|akamaized)\.(?:com|net)/upgcxcode',
   );
 
+  static final _mirrorHostRegex = RegExp(
+    r'^(?:upos-\w+-(?!302)\w+|(?:upos|proxy)-tf-[^/]+)\.(?:bilivideo|akamaized)\.(?:com|net)$',
+  );
+
   static final _mCdnTfRegex = RegExp(
     r'^https?://(?:(?:(?:\d{1,3}\.){3}\d{1,3}|[^/]+\.mcdn\.bilivideo\.(?:com|cn|net))(?:\:\d{1,5})?/v\d/resource)',
   );
+
+  /// PCDN 中转地址带自己的端口，改写到普通镜像时必须回到 HTTPS 默认端口，
+  /// 否则会拼出不存在的“镜像域名:4483/8082”。
+  static Uri _withMirrorHost(Uri uri, String host) =>
+      uri.replace(scheme: 'https', host: host, port: 443);
 
   static String get cdnDescription =>
       customCdnHost == null ? cdnService.desc : customCdnHost!;
@@ -112,7 +121,7 @@ abstract final class VideoUtils {
     }
 
     String? mcdnTf;
-    String? mcdnUpgcxcode;
+    String? relayUpgcxcode;
 
     String last = '';
     for (final url in urls) {
@@ -121,13 +130,16 @@ abstract final class VideoUtils {
         final uri = Uri.parse(url);
         if (uri.queryParameters['os'] == 'mcdn') {
           // upos-sz-mirrorcoso1.bilivideo.com os=mcdn
-          mcdnUpgcxcode = url;
+          relayUpgcxcode = url;
         } else {
           if (defaultCDNService == CDNService.backupUrl ||
               (isAudio && disableAudioCDN)) {
             return url;
           }
-          return uri.replace(host: defaultCDNService.host).toString();
+          return _withMirrorHost(
+            uri,
+            defaultCDNService.host ?? CDNService.ali.host!,
+          ).toString();
         }
       }
 
@@ -138,7 +150,7 @@ abstract final class VideoUtils {
 
       // upos-\w*-302.* & bcache & mcdn host but upgcxcode path
       if (url.contains('/upgcxcode/')) {
-        mcdnUpgcxcode = url;
+        relayUpgcxcode = url;
         continue;
       }
 
@@ -157,17 +169,27 @@ abstract final class VideoUtils {
       }
     }
 
-    return mcdnUpgcxcode == null
-        ? mcdnTf == null
-              ? last
-              : Uri(
-                  scheme: 'https',
-                  host: _proxyTf,
-                  queryParameters: {'url': mcdnTf},
-                ).toString()
-        : Uri.parse(mcdnUpgcxcode)
-              .replace(host: defaultCDNService.host ?? CDNService.ali.host)
-              .toString();
+    if (relayUpgcxcode != null) {
+      final uri = Uri.parse(relayUpgcxcode);
+      if (defaultCDNService == CDNService.backupUrl ||
+          (isAudio && disableAudioCDN)) {
+        // 没有普通镜像时保留接口下发的原始签名地址；仅修正镜像域名的非默认端口。
+        return _mirrorHostRegex.hasMatch(uri.host)
+            ? _withMirrorHost(uri, uri.host).toString()
+            : relayUpgcxcode;
+      }
+      return _withMirrorHost(
+        uri,
+        defaultCDNService.host ?? CDNService.ali.host!,
+      ).toString();
+    }
+    return mcdnTf == null
+        ? last
+        : Uri(
+            scheme: 'https',
+            host: _proxyTf,
+            queryParameters: {'url': mcdnTf},
+          ).toString();
   }
 
   /// 返回按当前 CDN 设置排序的完整候选 URL 列表。

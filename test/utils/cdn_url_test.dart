@@ -10,6 +10,24 @@ void main() {
       'https://upos-hz-mirrorakam.akamaized.net/upgcxcode/01/video.m4s'
       '?os=akam&upsig=akamai-signature&hdnts=exp%3D123~hmac%3Dabc&x=one%2btwo';
   const mcdn = 'https://example.mcdn.bilivideo.cn:4483/v1/resource/video.m4s';
+  const mcdnAudio =
+      'https://xy115x238x200x47xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/'
+      '61/60/44695946061/44695946061-1-30280.m4s'
+      '?e=expires&os=mcdn&upsig=relay-signature';
+  const mountainAudio =
+      'https://svxs2w.edge.mountaintoys.cn:4483/upgcxcode/'
+      '61/60/44695946061/44695946061-1-30280.m4s'
+      '?e=expires&os=mcdn&upsig=mountain-signature';
+  const expectedAliAudio =
+      'https://upos-sz-mirrorali.bilivideo.com/upgcxcode/'
+      '61/60/44695946061/44695946061-1-30280.m4s'
+      '?e=expires&os=mcdn&upsig=mountain-signature';
+  const aliPcdn =
+      'https://upos-sz-mirrorali.bilivideo.com:4483/upgcxcode/01/video.m4s'
+      '?os=ali&upsig=ali-signature';
+  const expectedAliMirror =
+      'https://upos-sz-mirrorali.bilivideo.com/upgcxcode/01/video.m4s'
+      '?os=ali&upsig=ali-signature';
 
   setUp(() {
     VideoUtils.cdnService = CDNService.akamai;
@@ -42,6 +60,97 @@ void main() {
     VideoUtils.disableAudioCDN = true;
     expect(VideoUtils.getCdnUrl([cosov, akamai], isAudio: true), cosov);
     expect(VideoUtils.getCdnUrl([cosov, akamai]), akamai);
+  });
+
+  test('backup URL keeps the original PCDN relay when no mirror exists', () {
+    VideoUtils.cdnService = CDNService.backupUrl;
+    final chosen = VideoUtils.getCdnUrl(
+      [mcdnAudio, mountainAudio],
+      defaultCDNService: CDNService.backupUrl,
+      isAudio: true,
+    );
+    expect(chosen, mountainAudio);
+    expect(Uri.parse(chosen).host, isNot(CDNService.ali.host));
+
+    final routes = VideoUtils.getCdnUrls(
+      [mcdnAudio, mountainAudio],
+      isAudio: true,
+    );
+    expect(routes.first, mountainAudio);
+    expect(
+      routes.where(
+        (url) =>
+            url.contains('${CDNService.ali.host}:4483') ||
+            url.contains('${CDNService.ali.host}:8082'),
+      ),
+      isEmpty,
+    );
+  });
+
+  test('configured cloud mirrors remove the PCDN port and keep signature', () {
+    for (final service in [CDNService.ali, CDNService.cos, CDNService.hw]) {
+      final chosen = VideoUtils.getCdnUrl(
+        [mcdnAudio, mountainAudio],
+        defaultCDNService: service,
+        isAudio: true,
+      );
+      final uri = Uri.parse(chosen);
+      expect(uri.host, service.host);
+      expect(uri.port, 443);
+      expect(uri.hasPort, isFalse);
+      expect(uri.queryParameters['upsig'], 'mountain-signature');
+      expect(uri.queryParameters['os'], 'mcdn');
+      expect(
+        chosen,
+        Uri.parse(mountainAudio)
+            .replace(scheme: 'https', host: service.host, port: 443)
+            .toString(),
+      );
+    }
+  });
+
+  test('nonstandard-port mirror URL is repaired or skipped for backup', () {
+    expect(
+      VideoUtils.getCdnUrl(
+        [aliPcdn],
+        defaultCDNService: CDNService.backupUrl,
+      ),
+      expectedAliMirror,
+    );
+    expect(
+      VideoUtils.getCdnUrl(
+        [aliPcdn, cosov],
+        defaultCDNService: CDNService.backupUrl,
+      ),
+      cosov,
+    );
+  });
+
+  test('disabled audio CDN keeps the relay instead of mixing ports', () {
+    VideoUtils.disableAudioCDN = true;
+    expect(
+      VideoUtils.getCdnUrl(
+        [mcdnAudio, mountainAudio],
+        defaultCDNService: CDNService.ali,
+        isAudio: true,
+      ),
+      mountainAudio,
+    );
+    expect(
+      VideoUtils.getCdnUrl(
+        [aliPcdn],
+        defaultCDNService: CDNService.ali,
+        isAudio: true,
+      ),
+      expectedAliMirror,
+    );
+    expect(
+      VideoUtils.getCdnUrl(
+        [mcdnAudio, mountainAudio],
+        defaultCDNService: CDNService.ali,
+      ),
+      expectedAliAudio,
+    );
   });
 
   test('base and backup selection retain their existing behavior', () {
