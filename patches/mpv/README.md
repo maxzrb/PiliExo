@@ -66,6 +66,8 @@ AAudio 另有明确约束：保留原 MMAP 可用路径，不用分配音效会�
 
 EGL 色彩空间缺失或创建失败时让 VO 初始化失败，应用回退 Media3。旧核心不识别新选项时也回退；不再以旧补丁或 dataspace-only 路径冒充这版实现。JNI 同时核对实际 10 位/浮点格式、目标 PQ/HLG 和相应 NativeWindow dataspace。
 
+`libplacebo-pq-passthrough.patch` 仅在 PQ 输出覆盖全部亮度范围、使用 clip 且关闭逆向色调映射时保留母版黑位以下的信号。0.001 nit 样例可检测误抬到 0.005 nit 的问题。重编两种架构前先按下文应用正式补丁。
+
 固定输入与参考输出见 `test/fixtures/mpv_hdr/color-samples.json`、`test/ref/fate/mpv-hdr-*-color` 和 `mpv-hdr-egl-metadata`。`tool/verify_mpv_hdr_color.py` 用候选的同一份 libplacebo 静态库构建命令行 FATE 运行器，在 Android 离屏 EGL 上回读数值，不创建独立测试 App。参考由 ST2084 公式、恒等 HLG 输入和手算 EGL 单位生成，不从候选输出生成。具体运行参数见固定样例 README。
 
 ## `ffmpeg-mediacodec-hdr-static-info.patch`
@@ -101,8 +103,8 @@ Android mpv 在线分轨点播独立读音频，避免视频积压占满共享�
 先按 `sources.json` 的归档 SHA-256、长度和版本准备源码，再运行以下命令。工具校验清单中全部补丁的 SHA-256，只按 `patches` 顺序应用正式补丁；已应用的补丁会检查并跳过，不会自动应用 `researchPatches`。
 
 ```text
-python tool/prepare_mpv_sources.py --mpv-source <mpv源码目录> --ffmpeg-source <FFmpeg源码目录>
-python tool/prepare_mpv_sources.py --mpv-source <mpv源码目录> --ffmpeg-source <FFmpeg源码目录> --check
+python tool/prepare_mpv_sources.py --mpv-source <mpv源码目录> --ffmpeg-source <FFmpeg源码目录> --libplacebo-source <libplacebo源码目录>
+python tool/prepare_mpv_sources.py --mpv-source <mpv源码目录> --ffmpeg-source <FFmpeg源码目录> --libplacebo-source <libplacebo源码目录> --check
 ```
 
 `piliexo_dolbyvision`、`piliexo_metadata_callback`、`piliexo_metadata_opaque` 属于 FFmpeg MediaCodec 解码器私有选项。JNI 返回本会话的解码参数，由 Dart 在每次打开媒体时与 `operating_rate` 合并到 `vd-lavc-o`，不能作为 mpv 顶层选项设置。回调使用递增令牌，释放时从注册表移除并等待正在执行的 JNI 调用结束；迟到回调不再访问已释放的对象。

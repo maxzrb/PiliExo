@@ -120,10 +120,12 @@ SHA-256 为
 ```powershell
 python tool/prepare_mpv_sources.py `
   --mpv-source tools/mpv-0.42.0-upgrade/sources/mpv-0.42.0 `
+  --libplacebo-source tools/mpv-0.42.0-upgrade/sources/libplacebo-7.387.0 `
   --ffmpeg-source tmp/mpv-0.42.0-upgrade/ffmpeg
 
 python tool/prepare_mpv_sources.py `
   --mpv-source tools/mpv-0.42.0-upgrade/sources/mpv-0.42.0 `
+  --libplacebo-source tools/mpv-0.42.0-upgrade/sources/libplacebo-7.387.0 `
   --ffmpeg-source tmp/mpv-0.42.0-upgrade/ffmpeg `
   --check
 ```

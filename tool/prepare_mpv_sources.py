@@ -1,4 +1,4 @@
-"""按校验过的源码清单应用正式 mpv/FFmpeg 补丁，不应用研究补丁。"""
+"""按校验过的源码清单应用正式 mpv、FFmpeg 和 libplacebo 补丁，不应用研究补丁。"""
 from pathlib import Path
 import argparse
 import hashlib
@@ -25,6 +25,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mpv-source", type=Path)
     parser.add_argument("--ffmpeg-source", type=Path)
+    parser.add_argument("--libplacebo-source", type=Path)
     parser.add_argument("--check", action="store_true", help="只检查清单和已应用补丁，不修改源码")
     args = parser.parse_args()
     manifest = json.loads((PATCHES / "sources.json").read_text(encoding="utf-8"))
@@ -34,7 +35,11 @@ def main():
             patch = PATCHES / entry["file"]
             if patch.parent != PATCHES or hashlib.sha256(patch.read_bytes()).hexdigest() != entry["sha256"]:
                 raise RuntimeError(f"补丁路径或 SHA-256 不匹配：{entry['file']}")
-    sources = {"mpv": args.mpv_source, "ffmpeg": args.ffmpeg_source}
+    sources = {
+        "mpv": args.mpv_source,
+        "ffmpeg": args.ffmpeg_source,
+        "libplacebo": args.libplacebo_source,
+    }
     for component in manifest:
         source = sources.get(component["name"])
         if source is None:

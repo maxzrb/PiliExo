@@ -100,7 +100,13 @@
     "repo": "haasn/libplacebo",
     "tag": "v7.387.0",
     "archiveSha256": "f9e62d3774a9c4cfd198ec3abaa88294aaade2e31c04d5ab02bcf4abc98b1df5",
-    "bytes": 972798
+    "bytes": 972798,
+    "patches": [
+      {
+        "file": "libplacebo-pq-passthrough.patch",
+        "sha256": "d235eb964686ca30b42d7f2effbd66296c52a425e81082e4c9a1dd68d23ca476"
+      }
+    ]
   },
   {
     "name": "harfbuzz",

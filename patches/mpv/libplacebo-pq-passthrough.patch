@@ -1,0 +1,14 @@
+--- a/src/shaders/colorspace.c
++++ b/src/shaders/colorspace.c
+@@ -1962,4 +1962,11 @@
+     tone.output_min = pl_signal_black(tone.output_min, tone.output_scaling);
+
++    // 全范围 PQ 直通时，母版显示器的最低亮度并不是视频信号下限。
++    // 保留该亮度以下的暗部，交由 Android 根据实际面板进行映射。
++    if (tone.function == &pl_tone_map_clip && !params->inverse_tone_mapping &&
++        src.transfer == PL_COLOR_TRC_PQ && dst.transfer == PL_COLOR_TRC_PQ &&
++        tone.output_max >= 1.0f - 1e-6f && tone.output_min == 0.0f)
++        tone.input_min = tone.output_min;
++
+     if (!params->inverse_tone_mapping) {
+         // Never exceed the source unless requested, but still allow
