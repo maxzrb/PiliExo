@@ -166,6 +166,9 @@ class _PredictiveBackGestureDetectorState
   bool _gestureStarted = false;
   Ticker? _previewFrames;
   double? _pendingProgress;
+  // 真机两批移动事件之间可能跨越数个刷新周期，避免拖动时反复停启。
+  static const _idleFrameLimit = 4;
+  int _idleFrames = 0;
 
   bool get _isEnabled =>
       widget.route.isCurrent && widget.route.popGestureEnabled;
@@ -179,7 +182,7 @@ class _PredictiveBackGestureDetectorState
     });
     _gestureStarted = true;
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onAppPointer);
-    // 提前排队一帧接收首个移动事件；没有新进度时不再空转。
+    _idleFrames = 0;
     (_previewFrames ??= createTicker(_onPreviewFrame)).start();
     final routeProgress = 1 - backEvent.progress;
     PredictiveBackDriver._begin(widget.route, routeProgress, _exitSide);
@@ -193,12 +196,19 @@ class _PredictiveBackGestureDetectorState
     final next = 1 - backEvent.progress;
     if (next == (_pendingProgress ?? widget.route.animation!.value)) return;
     _pendingProgress = next;
-    if (!_previewFrames!.isActive) _previewFrames!.start();
+    if (!_previewFrames!.isActive) {
+      _idleFrames = 0;
+      _previewFrames!.start();
+    }
   }
 
   void _onPreviewFrame(Duration elapsed) {
     // 同一帧只消费最后一次位置。连续移动时保持下一帧已排队。
-    if (!_flushPreview()) _previewFrames!.stop();
+    if (_flushPreview()) {
+      _idleFrames = 0;
+    } else if (++_idleFrames >= _idleFrameLimit) {
+      _previewFrames!.stop();
+    }
   }
 
   bool _flushPreview() {
