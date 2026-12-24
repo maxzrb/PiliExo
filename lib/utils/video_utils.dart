@@ -69,8 +69,8 @@ abstract final class VideoUtils {
   }
 
   static String? _pickCustomCdn(Iterable<String> urls, String host) {
-    Uri? preferred;
-    Uri? backup;
+    String? preferred;
+    String? backup;
     for (final url in urls) {
       final uri = Uri.tryParse(url);
       if (uri == null ||
@@ -85,13 +85,16 @@ abstract final class VideoUtils {
         continue;
       }
       if (_mirrorRegex.hasMatch(url) && uri.queryParameters['os'] != 'mcdn') {
-        preferred ??= uri;
+        preferred ??= url;
       }
-      backup ??= uri;
+      backup ??= url;
     }
-    return (preferred ?? backup)
-        ?.replace(scheme: 'https', host: host, port: 443)
-        .toString();
+    final source = preferred ?? backup;
+    if (source == null) return null;
+    // 只替换来源，保留签名路径和查询串的原始转义形式。
+    final pathStart = source.indexOf('/', source.indexOf('://') + 3);
+    return Uri(scheme: 'https', host: host).origin +
+        source.substring(pathStart);
   }
 
   static String getCdnUrl(

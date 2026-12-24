@@ -50,6 +50,7 @@ import 'package:PiliPlus/plugin/pl_player/utils/live_video_startup.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/media_bitrate.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_runtime_observer.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/playback_drop_accounting.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/playback_requests.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/playback_rate_coordinator.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/playback_seek_policy.dart';
 import 'package:PiliPlus/services/service_locator.dart';
@@ -1309,6 +1310,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> setDataSource(
     DataSource dataSource, {
     bool isLive = false,
+    PlaybackRequest? liveRequest,
     bool autoplay = true,
     // 初始化播放位置
     Duration? seekTo,
@@ -1332,6 +1334,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     Volume? volume,
     bool autoFullScreenFlag = false,
   }) async {
+    if (liveRequest?.isCurrent == false) return;
     videoOutputHidden.value = false;
     _startupAudioPending = false;
     _cancelLiveVideoStartup();
@@ -1413,6 +1416,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (isPlaying) {
         await pause(notify: false);
       }
+      if (liveRequest?.isCurrent == false) return;
       // pause() 会清除旧后端的意图；在新后端创建前恢复本次请求的目标状态。
       _playWhenReady = autoplay;
 
@@ -1420,7 +1424,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         return;
       }
       // 配置Player 音轨、字幕等等
-      await _createVideoController(dataSource, seekTo, volume);
+      await _createVideoController(dataSource, seekTo, volume, liveRequest);
+      if (liveRequest?.isCurrent == false) return;
 
       if (_playerCount == 0) {
         await _disposeHdrController();
@@ -1441,11 +1446,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         triggerFullScreen(status: true);
       }
 
-      await _initializePlayer();
+      await _initializePlayer(liveRequest);
+      if (liveRequest?.isCurrent == false) return;
       if (HdrSwitchTrace.enabled) _recordHdrTrace('source.initialized');
       if (_autoPlay) _startBandwidthRefresh();
       onInit?.call();
     } catch (err, stackTrace) {
+      if (liveRequest?.isCurrent == false) return;
       _cancelLiveVideoStartup();
       if (HdrSwitchTrace.enabled) _recordHdrTrace('source.failed');
       if (dataSource is HdrNetworkSource && dataSource.useMpvHdr) {
@@ -1782,6 +1789,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     DataSource dataSource,
     Duration? seekTo,
     Volume? volume,
+    PlaybackRequest? liveRequest,
   ) async {
     isBuffering.value = false;
     _heartDuration = 0;
@@ -1792,6 +1800,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (Platform.isAndroid && Pref.bluetoothLatencyCompensation) {
       await BluetoothLatencyService.instance.refreshAndApply();
     }
+    if (liveRequest?.isCurrent == false) return;
     liveStartupTrace('bluetooth.reply');
     _bindBluetoothLatency();
 
@@ -1928,6 +1937,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       });
     }
     LiveVideoStartup? startup;
+    if (liveRequest?.isCurrent == false) return;
     if (waitForLiveFrame) {
       startup = _liveVideoStartup = LiveVideoStartup(
         trace: liveStartupTraceEnabled ? liveStartupTrace : null,
@@ -1947,6 +1957,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ),
       play: false,
     );
+    if (liveRequest?.isCurrent == false) {
+      if (startup != null && identical(_liveVideoStartup, startup)) {
+        _cancelLiveVideoStartup(restoreAudio: false);
+      }
+      return;
+    }
     liveStartupTrace('mpv.open.reply');
     _startupAudioPending = startupAudio;
     if (startup != null && identical(_liveVideoStartup, startup)) {
@@ -2324,13 +2340,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   // 开始播放
-  Future<void> _initializePlayer() async {
+  Future<void> _initializePlayer(PlaybackRequest? liveRequest) async {
     if (_instance == null) return;
     // 设置倍速
     final targetSpeed = isLive ? 1.0 : playbackSpeed;
     if (currentRate != targetSpeed) {
       await setPlaybackSpeed(targetSpeed);
     }
+    if (liveRequest?.isCurrent == false) return;
     _initVideoFit();
     // if (_looping) {
     //   await setLooping(_looping);

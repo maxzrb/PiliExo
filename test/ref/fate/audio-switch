@@ -1,0 +1,50 @@
+{
+  "online": [
+    [
+      [
+        "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/01/c.m4s?os=cosovbv&upsig=abc&x=one%2btwo"
+      ],
+      [
+        "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/01/c.m4s?os=cosovbv&upsig=abc&x=one%2btwo"
+      ],
+      3
+    ],
+    [
+      [
+        "https://custom.test/upgcxcode/01/c.m4s?os=cosovbv&upsig=abc&x=one%2btwo"
+      ],
+      [
+        "https://custom.test/upgcxcode/01/c.m4s?os=cosovbv&upsig=abc&x=one%2btwo"
+      ],
+      3
+    ]
+  ],
+  "create": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "open": [
+    [
+      2,
+      1,
+      true
+    ],
+    [
+      1,
+      0,
+      false
+    ]
+  ],
+  "close": [
+    1,
+    0,
+    0
+  ],
+  "part": [
+    1,
+    2,
+    22
+  ]
+}

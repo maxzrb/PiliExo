@@ -150,6 +150,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   }
 
   Future<void> _onPopNext() async {
+    final generation = _coverGeneration;
     if (!plPlayerController.isLive) {
       plPlayerController.isLive = true;
       liveController.isLoaded.refresh();
@@ -157,21 +158,16 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     plPlayerController.danmakuController = liveController.danmakuController;
     _setPlayCallBack();
     liveController.startService(startDM: false);
-    if (plPlayerController.playerStatus.isPlaying &&
-        plPlayerController.cid == null) {
+    final shouldPlay = liveController.isPlaying ?? false;
+    if (shouldPlay ||
+        (plPlayerController.playerStatus.isPlaying &&
+            plPlayerController.cid == null)) {
       liveController
         ..danmakuController?.resume()
         ..startLiveMsgStream();
-    } else {
-      final shouldPlay = liveController.isPlaying ?? false;
-      if (shouldPlay) {
-        liveController
-          ..danmakuController?.resume()
-          ..startLiveMsgStream();
-      }
-      await liveController.playerInit(autoplay: shouldPlay);
     }
-    if (!mounted) return;
+    await liveController.resumePlayback(autoplay: shouldPlay);
+    if (!mounted || generation != _coverGeneration) return;
     _covered = false;
     liveController.syncLiveTrace();
   }
@@ -180,7 +176,9 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   void didPushNext() {
     removeObserverMobile(this);
     _covered = true;
+    _coverGeneration++;
     liveController
+      ..coverPlayback()
       ..danmakuController?.clear()
       ..stopService(stopTrace: false)
       ..isPlaying = plPlayerController.playerStatus.isPlaying;
@@ -188,6 +186,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   }
 
   bool _covered = false;
+  int _coverGeneration = 0;
 
   void playerListener(PlayerStatus status) {
     if (_covered || !liveController.ownsLivePlayback) {
@@ -208,7 +207,9 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   @override
   void dispose() {
     removeObserverMobile(this);
-    liveController.stopService();
+    liveController
+      ..coverPlayback()
+      ..stopService();
     videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
     if (Platform.isAndroid && !plPlayerController.setSystemBrightness) {
       ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();

@@ -1,12 +1,12 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:PiliPlus/models_new/live/live_room_play_info/codec.dart';
-
 import 'package:PiliPlus/models_new/live/live_room_play_info/stream.dart'
     as live;
 import 'package:PiliPlus/pages/live_room/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/playback_requests.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -24,6 +24,7 @@ class _LiveRoom extends LiveRoomController {
 
   @override
   Future<void> playerInit({
+    required PlaybackRequest request,
     bool autoplay = true,
     bool autoFullScreenFlag = false,
   }) {
@@ -90,6 +91,35 @@ void main() {
     room.opening.complete();
     await startup;
     expect([room.liveUrlIndex, room.videoUrl, room.playerInitCount], reference);
+  });
+
+  test('手动选线优先于晚到的自动探测，切页后取消选线', () async {
+    final input = jsonDecode(
+      File('test/fixtures/live-switch.json').readAsStringSync(),
+    );
+    final ref = jsonDecode(
+      File('test/ref/fate/live-switch').readAsStringSync(),
+    );
+    final result = <Object?>[];
+    for (final action in input['actions']) {
+      final room = createRoom();
+      final first = room.initLiveUrl(autoCdn: true);
+      if (action == 'manual') {
+        room.opening.complete();
+        await room.initLiveUrl(liveUrlIndex: input['manual']);
+      } else {
+        room.coverPlayback();
+      }
+      room.selection.complete(input['probe']);
+      await first;
+      result.add([
+        room.liveUrlIndex,
+        room.videoUrl,
+        room.playerInitCount,
+        room.isLoaded.value,
+      ]);
+    }
+    expect(result, ref);
   });
 
   test('直播媒体打开前就允许视图挂载', () async {

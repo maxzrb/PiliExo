@@ -1,0 +1,26 @@
+{
+  "ids": [
+    1,
+    2,
+    3
+  ],
+  "duringCreate": [
+    1,
+    0
+  ],
+  "duringOpen": [
+    "next",
+    "close"
+  ],
+  "url": "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/01/c.m4s?os=cosovbv&upsig=abc&x=one%2btwo",
+  "oldUrl": "https://old.test/b.m4s",
+  "customHost": "custom.test",
+  "disableAudioCDN": [
+    true,
+    false
+  ],
+  "parts": [
+    2,
+    22
+  ]
+}

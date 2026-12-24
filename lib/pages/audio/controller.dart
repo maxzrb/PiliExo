@@ -34,6 +34,7 @@ import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/playback_requests.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -73,7 +74,7 @@ class AudioController extends GetxController
   Int64? extraId;
   late final PlaylistSource from;
   @override
-  late final bool isUgc = itemType == 1;
+  bool get isUgc => itemType == 1;
   @override
   bool get isFileSource => offline;
 
@@ -84,10 +85,10 @@ class AudioController extends GetxController
 
   final audioItem = Rxn<DetailItem>();
 
-  bool _hasInit = false;
+  final _requests = PlaybackRequests();
   @override
   Player? player;
-  late int cacheAudioQa;
+  int? cacheAudioQa;
 
   late bool isDragging = false;
   final RxInt position = RxInt(0);
@@ -121,7 +122,6 @@ class AudioController extends GetxController
   @override
   late final isLogin = Accounts.main.isLogin;
 
-  Duration? _start;
   VideoDetailController? _videoDetailController;
 
   String? _prev;
@@ -177,7 +177,7 @@ class AudioController extends GetxController
   void onInit() {
     super.onInit();
     final args = Get.arguments;
-    _start = args['start'];
+    final Duration? start = args['start'];
     if (args['heroTag'] case String heroTag) {
       try {
         _videoDetailController = Get.find<VideoDetailController>(tag: heroTag);
@@ -202,24 +202,21 @@ class AudioController extends GetxController
       _queryPlayList(isInit: true);
 
       final String? audioUrl = args['audioUrl'];
-      final hasAudioUrl = audioUrl != null;
-      if (hasAudioUrl) {
+      if (audioUrl == null) {
+        unawaited(_queryPlayUrl(start: start));
+      } else {
         _querySponsorBlock();
-        _onOpenMedia(
-          audioUrl,
-          ua: BrowserUa.pc,
-          referer: HttpString.baseUrl,
-          volume: _videoDetailController?.volume,
+        unawaited(
+          _openMedia(
+            _requests.begin(),
+            audioUrl,
+            start: start,
+            ua: BrowserUa.pc,
+            referer: HttpString.baseUrl,
+            volume: _videoDetailController?.volume,
+          ),
         );
       }
-      ConnectivityUtils.isWiFi.then((isWiFi) {
-        cacheAudioQa = isWiFi
-            ? Pref.defaultAudioQa
-            : Pref.defaultAudioQaCellular;
-        if (!hasAudioUrl) {
-          _queryPlayUrl();
-        }
-      });
     }
 
     videoPlayerServiceHandler
@@ -244,7 +241,7 @@ class AudioController extends GetxController
         ..isPlaying = () => isPlaying;
     }
     if (offline) {
-      playIndex(_offlineInitialIndex);
+      _playOfflineIndex(_offlineInitialIndex, start: start);
     }
   }
 
@@ -338,6 +335,7 @@ class AudioController extends GetxController
       extraId: extraId,
       order: order,
     );
+    if (_requests.isClosed) return;
     if (res case Success(:final response)) {
       if (isInit) {
         late final paginationReply = response.paginationReply;
@@ -379,23 +377,30 @@ class AudioController extends GetxController
     }
   }
 
-  Future<bool> _queryPlayUrl() async {
+  Future<LoadingState<PlayURLResp>> fetchPlayUrl() => AudioGrpc.audioPlayUrl(
+    itemType: itemType,
+    oid: oid,
+    subId: subId,
+  );
+
+  Future<void> _queryPlayUrl({DetailItem? target, Duration? start}) async {
+    final request = _requests.begin();
     _querySponsorBlock();
-    final res = await AudioGrpc.audioPlayUrl(
-      itemType: itemType,
-      oid: oid,
-      subId: subId,
-    );
+    final res = await fetchPlayUrl();
+    if (!request.isCurrent) return;
     if (res case Success(:final response)) {
-      _onPlay(response);
-      return true;
+      await _onPlay(request, response, target: target, start: start);
     } else {
       res.toast();
-      return false;
     }
   }
 
-  void _onPlay(PlayURLResp data) {
+  Future<void> _onPlay(
+    PlaybackRequest request,
+    PlayURLResp data, {
+    DetailItem? target,
+    Duration? start,
+  }) async {
     final PlayInfo? playInfo = data.playerInfo.values.firstOrNull;
     if (playInfo != null) {
       http_model.Volume? volume;
@@ -417,13 +422,25 @@ class AudioController extends GetxController
         if (audios.isEmpty) {
           return;
         }
-        position.value = 0;
+        if (cacheAudioQa == null) {
+          final wifi = await ConnectivityUtils.isWiFi;
+          if (!request.isCurrent) return;
+          cacheAudioQa = wifi
+              ? Pref.defaultAudioQa
+              : Pref.defaultAudioQaCellular;
+        }
         final audio = AudioTrackSelector.select(
           tracks: audios,
-          preferredId: cacheAudioQa,
+          preferredId: cacheAudioQa!,
           idOf: (track) => track.id,
         );
-        _onOpenMedia(VideoUtils.getCdnUrl(audio.playUrls), volume: volume);
+        await _openMedia(
+          request,
+          VideoUtils.getCdnUrl(audio.playUrls, isAudio: true),
+          start: start,
+          volume: volume,
+          target: target,
+        );
       } else if (playInfo.hasPlayUrl()) {
         final playUrl = playInfo.playUrl;
         final durls = playUrl.durl;
@@ -431,74 +448,113 @@ class AudioController extends GetxController
           return;
         }
         final durl = durls.first;
-        position.value = 0;
-        _onOpenMedia(VideoUtils.getCdnUrl(durl.playUrls), volume: volume);
+        await _openMedia(
+          request,
+          VideoUtils.getCdnUrl(durl.playUrls),
+          start: start,
+          volume: volume,
+          target: target,
+        );
       }
     }
   }
 
-  Future<void> _onOpenMedia(
+  Future<void> _openMedia(
+    PlaybackRequest request,
     String url, {
+    Duration? start,
     String ua = Constants.userAgentApp,
     String? referer,
     http_model.Volume? volume,
+    DetailItem? target,
+    BiliDownloadEntryInfo? entry,
   }) async {
-    await _initPlayerIfNeeded();
-    if (player == null) return;
-    player!.setMediaHeader(
-      userAgent: ua,
-      // mpv cannot clear referer option
-      headers: {'Referer': ?referer},
-    );
-    await player!.open(
-      Media(url, start: _start, extras: audioFilterExtras(volume)),
-      play: false,
-    );
-    _blockPlaybackReady = true;
-    await initSkip();
-    await onPlay();
-    _start = null;
+    try {
+      await request.open(() async {
+        // 创建与打开共用同一把锁。后来的切换等待并复用首次创建的播放器。
+        await _initPlayerIfNeeded();
+        final output = player;
+        if (!request.isCurrent || output == null) return;
+        if (entry == null) {
+          output.setMediaHeader(userAgent: ua, headers: {'Referer': ?referer});
+        }
+        position.value = 0;
+        await output.open(
+          Media(
+            url,
+            start: start,
+            extras: entry == null ? audioFilterExtras(volume) : null,
+          ),
+          play: false,
+        );
+        if (!request.isCurrent) return;
+        _blockPlaybackReady = true;
+        if (entry == null) {
+          await initSkip();
+          if (!request.isCurrent) return;
+        } else if (enableBlock) {
+          resetBlock();
+          if (entry.segments case final list? when list.isNotEmpty) {
+            handleSBData(list);
+          }
+        }
+        await output.play();
+        if (!request.isCurrent) return;
+        await audioSessionHandler?.setActive(true);
+        if (!request.isCurrent) return;
+        if (target != null) _updateCurrItem(target);
+        if (entry != null) {
+          videoPlayerServiceHandler?.onVideoDetailChange(
+            entry,
+            entry.cid,
+            hashCode.toString(),
+          );
+        }
+      });
+    } catch (e) {
+      if (request.isCurrent) SmartDialog.showToast(e.toString());
+    }
   }
 
+  Future<Player> createAudioPlayer() => Player.create(
+    configuration: PlayerConfiguration(
+      options: {
+        if (Platform.isAndroid) 'ao': Pref.audioOutput,
+        'volume-max': kMaxVolume.toString(),
+        ...Pref.initBuffer(),
+      },
+    ),
+  );
+
   Future<void> _initPlayerIfNeeded() async {
-    if (_hasInit) return;
-    _hasInit = true;
-    assert(player == null, _subscriptions = null);
-    player = await Player.create(
-      configuration: PlayerConfiguration(
-        options: {
-          if (Platform.isAndroid) 'ao': Pref.audioOutput,
-          'volume-max': kMaxVolume.toString(),
-          ...Pref.initBuffer(),
-        },
-      ),
-    );
-    if (isClosed) {
-      player!.dispose();
-      player = null;
-      return;
+    if (player != null) return;
+    final output = await createAudioPlayer();
+    try {
+      if (_requests.isClosed) return;
+      await setVolumeCapped(
+        output,
+        PlatformUtils.isDesktop ? desktopVolume.value : Pref.playerVolume / 100,
+      );
+      if (_requests.isClosed) return;
+      player = output;
+    } finally {
+      if (player != output) await output.dispose();
     }
-    // >100% 的音量走 af 增益+限幅，避免直接放大 mpv volume 导致削波
-    await setVolumeCapped(
-      player,
-      PlatformUtils.isDesktop ? desktopVolume.value : Pref.playerVolume / 100,
-    );
     _bindPlayerStreams();
   }
 
   @visibleForTesting
   void attachForTesting({
-    required Player testPlayer,
+    Player? testPlayer,
     VideoDetailController? videoDetailController,
   }) {
-    _hasInit = true;
     player = testPlayer;
     _videoDetailController = videoDetailController;
     animController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 200),
     );
-    _bindPlayerStreams();
+    if (testPlayer != null) _bindPlayerStreams();
   }
 
   void _bindPlayerStreams() {
@@ -796,17 +852,20 @@ class AudioController extends GetxController
 
   bool _playAdjacentPart(int offset) {
     if (offline) return false;
-    final parts = audioItem.rawValue?.parts;
-    if (parts == null || parts.length < 2 || player == null) return false;
+    // 上一项的详情可能还在显示，连续切换应基于最近选中的条目。
+    final selected = index;
+    if (selected == null || playlist == null) return false;
+    final item = playlist![selected];
+    final parts = item.parts;
+    if (parts.length < 2) return false;
     final current = parts.indexWhere((part) => part.subId == subId.firstOrNull);
     final target = current + offset;
     if (current < 0 || target < 0 || target >= parts.length) return false;
     final part = parts[target];
     oid = part.oid;
     subId = [part.subId];
-    _queryPlayUrl().then((res) {
-      if (res) _videoDetailController = null;
-    });
+    _videoDetailController = null;
+    unawaited(_queryPlayUrl(target: item));
     return true;
   }
 
@@ -819,7 +878,7 @@ class AudioController extends GetxController
       return false;
     }
     if (_playAdjacentPart(-1)) return true;
-    if (index != null && index! > 0 && playlist != null && player != null) {
+    if (index != null && index! > 0 && playlist != null) {
       playIndex(index! - 1);
       return true;
     }
@@ -837,7 +896,7 @@ class AudioController extends GetxController
       return false;
     }
     if (_playAdjacentPart(1)) return true;
-    if (index != null && playlist != null && player != null) {
+    if (index != null && playlist != null) {
       final next = index! + 1;
       if (next < playlist!.length) {
         if (next == playlist!.length - 1 && _next != null) {
@@ -850,29 +909,29 @@ class AudioController extends GetxController
     return false;
   }
 
-  void playIndex(int index, {List<Int64>? subId}) {
+  Future<void> playIndex(int index, {List<Int64>? subId}) async {
+    if (_requests.isClosed) return;
     if (offline) {
-      _playOfflineIndex(index);
+      return _playOfflineIndex(index);
+    }
+    final audioItem = playlist![index];
+    if (index == this.index &&
+        subId == null &&
+        identical(this.audioItem.rawValue, audioItem)) {
       return;
     }
-    if (index == this.index && subId == null) return;
     this.index = index;
-    final audioItem = playlist![index];
     final item = audioItem.item;
     oid = item.oid;
     this.subId =
         subId ??
         (item.subId.isNotEmpty ? item.subId : [audioItem.parts.first.subId]);
     itemType = item.itemType;
-    _queryPlayUrl().then((res) {
-      if (res) {
-        _videoDetailController = null;
-        _updateCurrItem(audioItem);
-      }
-    });
+    _videoDetailController = null;
+    await _queryPlayUrl(target: audioItem);
   }
 
-  void _playOfflineIndex(int index) {
+  Future<void> _playOfflineIndex(int index, {Duration? start}) async {
     if (offlinePlaylist == null ||
         index < 0 ||
         index >= offlinePlaylist!.length) {
@@ -887,44 +946,19 @@ class AudioController extends GetxController
     itemType = 1;
     position.value = 0;
     _blockPlaybackReady = false;
-    videoPlayerServiceHandler?.onVideoDetailChange(
-      entry,
-      entry.cid,
-      hashCode.toString(),
-    );
-    _openOfflineMedia(index, entry);
-  }
-
-  Future<void> _openOfflineMedia(
-    int index,
-    BiliDownloadEntryInfo entry,
-  ) async {
+    final request = _requests.begin();
     final source = FileSource(
       dir: entry.entryDirPath,
       typeTag: entry.typeTag!,
       isMp4: entry.mediaType == 1,
       hasDashAudio: entry.hasDashAudio,
     );
-    try {
-      await _initPlayerIfNeeded();
-      // 播放过程中可能已切换到其他分 P 或页面已关闭，避免旧任务覆盖新状态
-      if (isClosed || player == null || this.index != index) return;
-      await player!.open(
-        Media(source.audioSource ?? source.videoSource, start: _start),
-        play: false,
-      );
-      _start = null;
-      await onPlay();
-      _blockPlaybackReady = true;
-      if (enableBlock) {
-        resetBlock();
-        if (entry.segments case final list? when list.isNotEmpty) {
-          handleSBData(list);
-        }
-      }
-    } catch (e) {
-      SmartDialog.showToast(e.toString());
-    }
+    await _openMedia(
+      request,
+      source.audioSource ?? source.videoSource,
+      start: start,
+      entry: entry,
+    );
   }
 
   void setSpeed(double speed) {
@@ -1001,6 +1035,7 @@ class AudioController extends GetxController
 
   @override
   void onClose() {
+    _requests.close();
     _stopStatusTimer();
     shutdownTimerService
       ..onPause = null

@@ -1,0 +1,8 @@
+{
+  "actions": [
+    "manual",
+    "cover"
+  ],
+  "manual": 0,
+  "probe": 1
+}

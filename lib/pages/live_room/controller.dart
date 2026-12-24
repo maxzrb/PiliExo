@@ -32,6 +32,7 @@ import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/live_startup_trace.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/playback_requests.dart';
 import 'package:PiliPlus/services/logger.dart' show logger;
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/tcp/live.dart';
@@ -131,6 +132,7 @@ class LiveRoomController extends GetxController
   }
 
   Future<void>? playerInit({
+    required PlaybackRequest request,
     bool autoplay = true,
     bool autoFullScreenFlag = false,
   }) {
@@ -140,14 +142,42 @@ class LiveRoomController extends GetxController
     return plPlayerController.setDataSource(
       NetworkSource(videoSource: videoUrl!, audioSource: null),
       isLive: true,
+      liveRequest: request,
       autoplay: autoplay,
       isVertical: isVertical.value,
       autoFullScreenFlag: autoFullScreenFlag,
     );
   }
 
+  final _requests = PlaybackRequests();
+  bool _covered = false;
+
+  void coverPlayback() {
+    _covered = true;
+    _requests.invalidate();
+    _stopSizeSub();
+  }
+
+  Future<void> resumePlayback({required bool autoplay}) async {
+    _covered = false;
+    if (videoUrl == null) {
+      await queryLiveUrl();
+      await _initLiveTraceIfNeeded();
+      return;
+    }
+    if (plPlayerController.playerStatus.isPlaying &&
+        plPlayerController.cid == null) {
+      _startSizeSub();
+      return;
+    }
+    await _openLive(_requests.begin(), autoplay: autoplay);
+  }
+
   Future<void> queryLiveUrl({bool autoFullScreenFlag = false}) async {
+    if (_covered || _requests.isClosed) return;
+    final request = _requests.begin();
     final isWiFi = await ConnectivityUtils.isWiFi;
+    if (!request.isCurrent) return;
     _isWiFi = isWiFi;
     currentQn.value ??= .fromCode(
       isWiFi ? Pref.liveQuality : Pref.liveQualityCellular,
@@ -172,7 +202,7 @@ class LiveRoomController extends GetxController
       onlyAudio: plPlayerController.onlyPlayAudio.value,
     );
     liveStartupTrace('api.reply ${apiWatch.elapsedMilliseconds}ms');
-    if (isClosed) return;
+    if (!request.isCurrent) return;
     if (res case Success(:final response)) {
       liveStartupTrace(
         'api.success liveStatus=${response.liveStatus} '
@@ -211,6 +241,7 @@ class LiveRoomController extends GetxController
           codecIndex: codecIndex,
           liveUrlIndex: _preferredUrlIndex,
           autoCdn: true,
+          autoFullScreenFlag: autoFullScreenFlag,
         ),
       ]);
     } else {
@@ -274,7 +305,10 @@ class LiveRoomController extends GetxController
     int codecIndex = 0,
     int liveUrlIndex = 0,
     bool autoCdn = false,
+    bool autoFullScreenFlag = false,
   }) async {
+    if (_covered || _requests.isClosed) return;
+    final request = _requests.begin();
     this.streamIndex = streamIndex;
     this.formatIndex = formatIndex;
     this.codecIndex = codecIndex;
@@ -298,7 +332,7 @@ class LiveRoomController extends GetxController
         'candidates=${item.urlInfo.length}',
       );
       final selected = await selectLiveCdn(item, liveUrlIndex);
-      if (isClosed) return;
+      if (!request.isCurrent) return;
       liveUrlIndex = selected;
       liveStartupTrace('cdn.probe.pick index=$selected');
     }
@@ -312,22 +346,43 @@ class LiveRoomController extends GetxController
     );
     // 播放器应在起播前挂载，弹幕屏蔽规则可在后台加载。
     isLoaded.value = true;
+    await _openLive(request, autoFullScreenFlag: autoFullScreenFlag);
+  }
+
+  Future<void> _openLive(
+    PlaybackRequest request, {
+    bool autoplay = true,
+    bool autoFullScreenFlag = false,
+  }) => request.open(() async {
+    _stopSizeSub();
     liveStartupTrace('player.init.begin');
-    final future = playerInit();
+    final future = playerInit(
+      request: request,
+      autoplay: autoplay,
+      autoFullScreenFlag: autoFullScreenFlag,
+    );
     if (future == null) return;
     final watch = Stopwatch()..start();
     await future;
+    if (!request.isCurrent) return;
     liveStartupTrace('player.init.reply ${watch.elapsedMilliseconds}ms');
     _startSizeSub();
-  }
+  });
 
   Future<void> queryLiveInfoH5() async {
     final res = await LiveHttp.liveRoomInfoH5(roomId: roomId);
+    if (_requests.isClosed) return;
     if (res case Success(:final response)) {
       roomInfoH5.value = response;
       title.value = response.roomInfo?.title ?? '';
       watchedShow.value = response.watchedShow?.textLarge;
-      videoPlayerServiceHandler?.onVideoDetailChange(response, roomId, heroTag);
+      if (!_covered) {
+        videoPlayerServiceHandler?.onVideoDetailChange(
+          response,
+          roomId,
+          heroTag,
+        );
+      }
     } else {
       res.toast();
     }
@@ -364,6 +419,7 @@ class LiveRoomController extends GetxController
 
   @override
   void onClose() {
+    _requests.close();
     stopService();
     super.onClose();
   }
