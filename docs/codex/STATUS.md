@@ -1,5 +1,7 @@
 # PiliExo AI 工作状态
 
+- 2026-12-25 14:05 本地分支 `feat/christmas-icon-261225` 的圣诞图标候选为 `a1f8576caf`。设置 → 外观设置 → 应用图标仅有原生与圣诞特别版，默认圣诞，亮 D 暗 B，关于页按系统模式显示完整图标。Android 26/26、Flutter 501/501 通过，两份签名 APK 在 `tmp/christmas-icon/dist/`。未安装、未推送、未发布，仍用 26.12.25+1 / 61。待用户安排桌面验收，关注图标刷新、原位置、快捷方式及系统着色。
+
 - 2026-12-25 13:26 `v26.12.25.1` 已正式发布。[GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.25.1) 已设为 Latest，[ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.25.1) 已同步。版本 `26.12.25+1`，Android `versionCode=61`，标签和双架构 AOT 对应 `9f43310e0ff9da12324dc603f78d3cdec0cb1fff`。用户已核验 ARM64 候选 `f7c7d72dd4`，按用户要求跳过正式包再次安装和设备验收。Flutter 499/499 通过，两个渠道各三份文件的校验均通过。
 
 - 2026-12-25 13:08 本地候选 `f7c7d72dd4`（`fix/offline-video-entry-261225`）修复离线视频首次黑屏和快速切集，进入“查看缓存”时走播放页暂停逻辑，缓存面板支持下载进度、网速、暂停、继续与重试。包含上轮更新检查修复。Flutter 全量 499/499，两架构同签名本地包已核验。无线调试未连接，未安装、未真机验收、未发布。正式版仍为 `v26.12.24.1`。
@@ -3470,3 +3472,9 @@ be84b8113b0eb8504b204f481bab021ad45a75ef8d0c764f86486469a21982a7  PiliExo_androi
 - `PiliExo_android_v26.12.25.1_arm64-v8a.apk`（33,137,767 字节）的 SHA-256 为 `e0071e71871cd31080e7453f0ca68cc6d22ffaa590cc1aa0e8f36b21540986c0`。
 - `PiliExo_android_v26.12.25.1_armeabi-v7a.apk`（33,227,901 字节）的 SHA-256 为 `75762e3099861cae114c4300c012e74eefc985f06628a68d5d7730481188906a`。
 - `SHA256SUMS.txt`（218 字节）的 SHA-256 为 `01b15b84df5d558c539828fce8cbbef3fa4d2eb1a449af0cbeb98624c212025d`。
+
+### 2026-12-25 14:05 - Codex
+- 图标候选 `a1f8576caf`（分支 `feat/christmas-icon-261225`）只含原生和圣诞特别版。Android 的两个桌面别名始终指向 MainActivity，保留快捷方式。包管理器保存选择，默认圣诞。系统亮色使用 D，暗色使用 B，帽尖均向左。关于页改用当前方案的完整图标。
+- 设置 → 外观设置 → 应用图标使用双列瀑布流，每枚图标左亮右暗。页面渲染样例在 `tmp/christmas-icon/page.png`，使用示例动态色和圆角蒙版。后续 `713dc39` 只调整测试 const。
+- Flutter 3.50.3 使用候选参数完整通过 86 个文件、501 项测试，无跳过。3 次临时文件占用中断不计通过。改动涉及的 6 个 Dart 文件分析无问题。Android 26 项通过，Robolectric 4.14 使用 API 35 测试合并清单、唯一入口、系统资源及读取图标。
+- 本地签名包 `tmp/christmas-icon/dist/PiliExo-local-a1f8576caf-{arm64,armv7}.apk`，SHA-256 见同目录 SHA256SUMS.txt。两包均验证插件、AOT、原生库、R8、16 KB 对齐、V2 签名、亮暗图层和原生单色图标。版本 26.12.25+1 / 61 未变。未安装、未真机验收、未推送或发布，正式版仍为 v26.12.25.1。
