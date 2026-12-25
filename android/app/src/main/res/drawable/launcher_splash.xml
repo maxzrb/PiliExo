@@ -2,8 +2,8 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/launch_background"/>
     <item
-        android:width="96dp"
-        android:height="96dp"
+        android:width="144dp"
+        android:height="144dp"
         android:gravity="center"
-        android:drawable="@mipmap/ic_launcher_christmas"/>
+        android:drawable="@drawable/launch_christmas"/>
 </layer-list>

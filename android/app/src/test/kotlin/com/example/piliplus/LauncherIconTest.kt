@@ -5,6 +5,9 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
 import android.util.TypedValue
@@ -14,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class LauncherIconTest {
@@ -31,7 +35,8 @@ class LauncherIconTest {
     }
 
     @Test
-    fun launchThemeUsesTheSameIconAsTheEnabledLauncher() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun launchIconIsRoundAndFollowsTheEnabledLauncher() {
         val root = generateSequence(File(System.getProperty("user.dir")!!)) { it.parentFile }
             .first { File(it, "pubspec.yaml").exists() }
         val app = RuntimeEnvironment.getApplication()
@@ -60,8 +65,26 @@ class LauncherIconTest {
                     check(theme.resolveAttribute(windowSplashScreenAnimatedIcon, icon, true)) {
                         "启动主题未指定图标"
                     }
-                    assertEquals(selected.resource, icon.resourceId)
+                    val drawable = requireNotNull(context.getDrawable(icon.resourceId))
+                    val launcher = context.getDrawable(selected.resource) as AdaptiveIconDrawable
+                    val background = (launcher.background as ColorDrawable).color
+                    val image = Bitmap.createBitmap(288, 288, Bitmap.Config.ARGB_8888)
+                    drawable.setBounds(0, 0, 288, 288)
+                    drawable.draw(Canvas(image))
+                    // 在安全圆的对角线外和四个轴向内侧采样，避免把方形或空图判为通过。
+                    for (x in listOf(64, 224)) {
+                        for (y in listOf(64, 224)) {
+                            assertEquals(0, Color.alpha(image.getPixel(x, y)))
+                        }
+                    }
+                    for ((x, y) in listOf(144 to 54, 144 to 234, 54 to 144, 234 to 144)) {
+                        assertEquals(background, image.getPixel(x, y))
+                    }
+                    assertEquals(true, (82..206).any { x ->
+                        image.getPixel(x, 144) != background
+                    })
                     appendLine("$action $name ${context.resources.getResourceEntryName(icon.resourceId)}")
+                    image.recycle()
                 }
             }
         }

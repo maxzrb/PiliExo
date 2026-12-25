@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 启动图标只使用中间直径 72 的安全圆，四角透明，不套用桌面蒙版。 -->
+    <path
+        android:fillColor="@color/launch_christmas_background"
+        android:pathData="M54,18a36,36 0,1 0,0 72a36,36 0,1 0,0 -72Z"/>
+</vector>
