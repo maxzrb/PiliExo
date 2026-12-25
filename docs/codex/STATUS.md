@@ -1,5 +1,7 @@
 # PiliExo AI 工作状态
 
+- 2026-12-25 20:39 `v26.12.25.2` 圆形启动图标修订已覆盖安装到手机，并同步替换 [GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.25.2) 和 [ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.25.2) 的双架构 APK 及校验清单。当前 AOT 源码为 `8cd6264226e9e3f09c54f54b14c5d8dd9d42743f`，标签仍在 `2a6e005e362b98a38e3e88ad61b869fbdeb00dd3`。版本 26.12.25+2，Android versionCode 62。
+
 - 2026-12-25 15:12 `v26.12.25.2` 已在 [GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.25.2) 和 [ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.25.2) 同版本覆盖。Git 标签仍指向首批源码 `2a6e005e362b98a38e3e88ad61b869fbdeb00dd3`，现有两个 APK 的 AOT 源码为 `76b2ca743c24fdd6ae8249191b9b049b7d19f2f2`。Android 版本仍为 26.12.25+2，versionCode 62。已安装首批包的用户可手动下载同架构包覆盖。
 
 - 2026-12-25 14:42 `v26.12.25.2` 圣诞特别版已发布。[GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.25.2) 已设为 Latest，[ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.25.2) 已同步。标签和两个架构的 AOT 对应 `2a6e005e362b98a38e3e88ad61b869fbdeb00dd3`，版本 26.12.25+2，Android versionCode 62。用户已核验 ARM64 候选 `6a4329c72d`，按用户要求未再次安装或真机验收正式包。Flutter 501/501 和 Android 26/26 通过。
@@ -3504,3 +3506,13 @@ be84b8113b0eb8504b204f481bab021ad45a75ef8d0c764f86486469a21982a7  PiliExo_androi
 - `PiliExo_android_v26.12.25.2_arm64-v8a.apk`（33,133,727 字节）SHA-256 从 `564c8f278eb936be44aa74e6400f29372f57ee85edceee63e24992f0315f0e48` 更新为 `9f0ac15be772632b9d92ad59610f262eaa066e7a123f25e0815bd7e4cfd76534`。
 - `PiliExo_android_v26.12.25.2_armeabi-v7a.apk`（33,223,861 字节）SHA-256 从 `1ff1c3599c103e3d3175de03feef420dc0f5ced3d37fa8aecf447a4b1bfe9014` 更新为 `9b84401a0c91b01f632ed612474bd1caa4bae8b1db609623024f3a74693ca91f`。
 - `SHA256SUMS.txt`（218 字节）SHA-256 从 `bf0d1c6c2d14ab42a482ae2a78ec8500c143c2e197e583b8546404e25cf7a6c0` 更新为 `92b279275fcd466af52079b7a17583119f15e4edd1817eabbbd6801dd208eda4`。
+
+### 2026-12-25 20:39 - Codex
+- `v26.12.25.2` 圆形启动图标修订已覆盖安装到手机，并同步替换 [GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.25.2) 和 [ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.25.2) 的双架构 APK 及校验清单。当前 AOT 源码为 `8cd6264226e9e3f09c54f54b14c5d8dd9d42743f`，标签仍在 `2a6e005e362b98a38e3e88ad61b869fbdeb00dd3`。版本 26.12.25+2，Android versionCode 62。
+- 启动页复用原生和圣诞图标前景及亮暗颜色，圆形底层在 108 单位的画布中央绘制直径 72 的圆。Android 12 起随图标方案切换，早期系统使用圣诞版。未改变桌面图标蒙版及启动入口。发布说明和新包离线日志保留首行圣诞祝福，已安装同版本的用户可下载同架构 APK 手动覆盖。
+- 旧启动图标在安全圆对角线外采到不透明像素。新增原生图形回归使用相同输入验证切换前后和两种系统亮暗模式的透明角、圆底颜色及前景。Android 27/27、Flutter 图标及发布相关定向回归 35/35 通过。本轮未重跑 Flutter 全量。
+- 本机构建，29 个 Android 插件、DEX 注册、原生库、AOT 提交与离线说明、V2 正式签名、16 KB 对齐及包内启动资源通过。ARM64 已同签名覆盖安装，手机 base.apk 的 SHA-256 与发布包一致。按用户安排，实际启动观感和切换效果由用户核验，不将包体检查记作人工验收。
+- GitHub Release 497025064 保持 Latest，下载地址不变。ModelScope 修订 `8100122322cae2f980395bff976d4497a30f7629`。四个公开 APK 均核对完整文件的 SHA-256，GitHub ARMv7 使用四段连续字节重组验证。两个校验清单逐字节相同。匿名 Latest 接口限流重置后复测返回 HTTP 200。上批修订源码为 `76b2ca743c24fdd6ae8249191b9b049b7d19f2f2`。GitHub Actions 保持禁用。
+- `PiliExo_android_v26.12.25.2_arm64-v8a.apk`（33,138,047 字节）SHA-256 从 `9f0ac15be772632b9d92ad59610f262eaa066e7a123f25e0815bd7e4cfd76534` 更新为 `f24fdf78b3573121127b87a33099c4f2a34e68337e3863d3d2180b1a6b354810`。
+- `PiliExo_android_v26.12.25.2_armeabi-v7a.apk`（33,228,181 字节）SHA-256 从 `9b84401a0c91b01f632ed612474bd1caa4bae8b1db609623024f3a74693ca91f` 更新为 `2a324526dea4814b2684077a3f9ae5e4b4236654331ed165d09fc65c7f4a9a4b`。
+- `SHA256SUMS.txt`（218 字节）SHA-256 从 `92b279275fcd466af52079b7a17583119f15e4edd1817eabbbd6801dd208eda4` 更新为 `6ad7d57639e674ed2fc716871534f0e275c9e49cb8107770120d0190bd9c74ba`。
