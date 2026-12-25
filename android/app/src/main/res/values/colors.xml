@@ -4,4 +4,5 @@
     <color name="ic_launcher_background">#FFFFFFFF</color>
     <color name="ic_christmas_light_background">#CEEFDF</color>
     <color name="ic_christmas_dark_background">#086549</color>
+    <color name="launch_background">#ffffff</color>
 </resources>

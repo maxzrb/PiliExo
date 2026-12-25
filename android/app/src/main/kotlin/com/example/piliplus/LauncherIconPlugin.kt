@@ -1,20 +1,24 @@
 package com.maxzrb.piliexo
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
+import android.util.Log
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
 import java.io.ByteArrayOutputStream
 
-internal enum class LauncherIcon(val id: String, val resource: Int) {
-    ORIGINAL("Original", R.mipmap.ic_launcher),
-    CHRISTMAS("Christmas", R.mipmap.ic_launcher_christmas),
+internal enum class LauncherIcon(val id: String, val resource: Int, val splashTheme: Int) {
+    ORIGINAL("Original", R.mipmap.ic_launcher, R.style.OriginalLaunchTheme),
+    // 清除系统保存的覆盖值，让默认方案始终使用清单里的启动主题。
+    CHRISTMAS("Christmas", R.mipmap.ic_launcher_christmas, Resources.ID_NULL),
 }
 
 internal class LauncherIcons(private val context: Context) {
@@ -100,8 +104,29 @@ internal class LauncherIcons(private val context: Context) {
     }
 }
 
-internal class LauncherIconPlugin(context: Context, messenger: BinaryMessenger) {
-    private val icons = LauncherIcons(context)
+internal class LauncherIconPlugin(private val activity: Activity, messenger: BinaryMessenger) {
+    private val icons = LauncherIcons(activity.applicationContext)
+    private var splashRestored = false
+
+    // 旧包已经切到原生图标的用户，在升级后的首帧显示后补齐系统保存的启动主题。
+    fun restoreSplashTheme() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || splashRestored) return
+        splashRestored = true
+        updateSplashTheme()
+    }
+
+    private fun updateSplashTheme(selected: LauncherIcon? = null) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || activity.isDestroyed) return
+        try {
+            val icon = selected ?: icons.selected()
+            if (selected != null || icon.splashTheme != Resources.ID_NULL) {
+                activity.splashScreen.setSplashScreenTheme(icon.splashTheme)
+            }
+        } catch (error: RuntimeException) {
+            // 桌面入口已独立生效，系统拒绝写入启动主题时仍应允许正常进入应用。
+            Log.w("LauncherIcon", "无法同步启动图标", error)
+        }
+    }
 
     // 串行执行图标渲染和组件切换，避免占用 Flutter 平台线程。
     private val channel = MethodChannel(
@@ -119,7 +144,10 @@ internal class LauncherIconPlugin(context: Context, messenger: BinaryMessenger) 
                     "select" -> {
                         val target = LauncherIcon.entries.single { it.id == call.arguments }
                         icons.select(target)
-                        result.success(target.id)
+                        activity.runOnUiThread {
+                            updateSplashTheme(target)
+                            result.success(target.id)
+                        }
                     }
                     else -> result.notImplemented()
                 }

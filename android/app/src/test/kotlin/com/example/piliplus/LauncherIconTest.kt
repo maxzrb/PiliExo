@@ -1,9 +1,13 @@
 package com.maxzrb.piliexo
 
+import android.R.attr.windowSplashScreenAnimatedIcon
+import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
+import android.util.TypedValue
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -24,6 +28,44 @@ class LauncherIconTest {
             val icon = context.getDrawable(R.mipmap.ic_launcher_christmas) as AdaptiveIconDrawable
             assertEquals(expected, (icon.background as ColorDrawable).color)
         }
+    }
+
+    @Test
+    fun launchThemeUsesTheSameIconAsTheEnabledLauncher() {
+        val root = generateSequence(File(System.getProperty("user.dir")!!)) { it.parentFile }
+            .first { File(it, "pubspec.yaml").exists() }
+        val app = RuntimeEnvironment.getApplication()
+        val input = File(root, "test/fixtures/launcher_icon/selection.txt")
+        val actual = buildString {
+            for (action in input.readLines(Charsets.UTF_8)) {
+                val icons = LauncherIcons(app)
+                if (action != "default") {
+                    icons.select(LauncherIcon.entries.single { it.id == action })
+                }
+                val selected = icons.selected()
+                val themeId = if (selected.splashTheme == Resources.ID_NULL) {
+                    app.packageManager.getActivityInfo(ComponentName(app, MainActivity::class.java), 0)
+                        .themeResource
+                } else {
+                    selected.splashTheme
+                }
+                for ((name, mode) in listOf(
+                    "light" to Configuration.UI_MODE_NIGHT_NO,
+                    "dark" to Configuration.UI_MODE_NIGHT_YES,
+                )) {
+                    val context = app.createConfigurationContext(Configuration().apply { uiMode = mode })
+                    val theme = context.resources.newTheme()
+                    theme.applyStyle(themeId, true)
+                    val icon = TypedValue()
+                    check(theme.resolveAttribute(windowSplashScreenAnimatedIcon, icon, true)) {
+                        "启动主题未指定图标"
+                    }
+                    assertEquals(selected.resource, icon.resourceId)
+                    appendLine("$action $name ${context.resources.getResourceEntryName(icon.resourceId)}")
+                }
+            }
+        }
+        assertEquals(File(root, "test/ref/fate/launcher-icon-splash").readLines(), actual.lines().dropLast(1))
     }
 
     @Test

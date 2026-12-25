@@ -254,9 +254,8 @@ flutter_launcher_icons:
     image_path: assets/images/logo/logo.png
 
 flutter_native_splash:
-  android_12:
-    color: "#ffffff"
-    color_dark: "#212121"
+  # Android 启动主题直接复用桌面图标，避免生成器再次写入独立的启动图。
+  android: false
   color: "#ffffff"
   color_dark: "#212121"
   image: assets/images/logo/logo_2.png

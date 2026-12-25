@@ -28,7 +28,7 @@ class MainActivity : AudioServiceActivity() {
         androidUpdatePlugin = AndroidUpdatePlugin(this, flutterEngine.dartExecutor.binaryMessenger)
         androidUpdatePlugin?.register()
         launcherIconPlugin = LauncherIconPlugin(
-            applicationContext,
+            this,
             flutterEngine.dartExecutor.binaryMessenger,
         )
         bluetoothLatencyPlugin = BluetoothLatencyPlugin(
@@ -52,6 +52,11 @@ class MainActivity : AudioServiceActivity() {
         bluetoothLatencyPlugin?.dispose()
         bluetoothLatencyPlugin = null
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        launcherIconPlugin?.restoreSplashTheme()
     }
 
     override fun onFlutterSurfaceViewCreated(flutterSurfaceView: FlutterSurfaceView) {
