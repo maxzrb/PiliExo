@@ -1,6 +1,6 @@
 # PiliExo AI 工作状态
 
-- 2026-12-25 14:05 本地分支 `feat/christmas-icon-261225` 的圣诞图标候选为 `a1f8576caf`。设置 → 外观设置 → 应用图标仅有原生与圣诞特别版，默认圣诞，亮 D 暗 B，关于页按系统模式显示完整图标。Android 26/26、Flutter 501/501 通过，两份签名 APK 在 `tmp/christmas-icon/dist/`。未安装、未推送、未发布，仍用 26.12.25+1 / 61。待用户安排桌面验收，关注图标刷新、原位置、快捷方式及系统着色。
+- 2026-12-25 14:25 本地分支 `feat/christmas-icon-261225` 最新图标候选 `6a4329c72d`。设置 → 外观设置 → 应用图标可选原生和圣诞特别版，默认圣诞，亮 D 暗 B，关于和全部动态共用圆形图标。双架构签名包在 `tmp/christmas-dynamics/dist/`。尚未安装或发布，版本仍为 26.12.25+1 / 61。手机上次经 ADB 确认的版本为 `a1f8576caf`，由用户自行核验。
 
 - 2026-12-25 13:26 `v26.12.25.1` 已正式发布。[GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.25.1) 已设为 Latest，[ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.25.1) 已同步。版本 `26.12.25+1`，Android `versionCode=61`，标签和双架构 AOT 对应 `9f43310e0ff9da12324dc603f78d3cdec0cb1fff`。用户已核验 ARM64 候选 `f7c7d72dd4`，按用户要求跳过正式包再次安装和设备验收。Flutter 499/499 通过，两个渠道各三份文件的校验均通过。
 
@@ -3478,3 +3478,9 @@ be84b8113b0eb8504b204f481bab021ad45a75ef8d0c764f86486469a21982a7  PiliExo_androi
 - 设置 → 外观设置 → 应用图标使用双列瀑布流，每枚图标左亮右暗。页面渲染样例在 `tmp/christmas-icon/page.png`，使用示例动态色和圆角蒙版。后续 `713dc39` 只调整测试 const。
 - Flutter 3.50.3 使用候选参数完整通过 86 个文件、501 项测试，无跳过。3 次临时文件占用中断不计通过。改动涉及的 6 个 Dart 文件分析无问题。Android 26 项通过，Robolectric 4.14 使用 API 35 测试合并清单、唯一入口、系统资源及读取图标。
 - 本地签名包 `tmp/christmas-icon/dist/PiliExo-local-a1f8576caf-{arm64,armv7}.apk`，SHA-256 见同目录 SHA256SUMS.txt。两包均验证插件、AOT、原生库、R8、16 KB 对齐、V2 签名、亮暗图层和原生单色图标。版本 26.12.25+1 / 61 未变。未安装、未真机验收、未推送或发布，正式版仍为 v26.12.25.1。
+
+### 2026-12-25 14:25 - Codex
+- 无线 ADB 此前已将 `a1f8576caf` 同签名覆盖到用户手机，设备 APK 哈希和首次安装时间已核对，系统只解析到圣诞入口。未代用户核验界面。用户反馈关于页方块底不协调，并提出全部动态同步替换。
+- `98d82404bb` 将关于页改成圆形，`6a4329c72d` 将全部动态和关于页接到同一圆形组件。分别保持 38 和 120 逻辑像素，按系统亮暗取图。成功切换时通知已挂载的两个入口，保留原生读取失败时的回退。
+- 图标和动态相关 5 项测试、6 个 Dart 文件静态检查通过。界面渲染样例见 `tmp/christmas-dynamics/round-preview.png`。本轮未重跑全量，先前 Flutter 501 项和 Android 26 项对应 `a1f8576caf`。
+- 最新候选签名 APK 和 SHA256SUMS 在 `tmp/christmas-dynamics/dist/`。签名、插件、AOT 提交、原生库及 16 KB 对齐均已核验。两种架构各自与手机使用的候选版本同架构包相比，仅 libapp.so 内容变化。未将后续两个检查点安装到设备，未推送或发布。
