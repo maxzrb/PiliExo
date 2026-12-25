@@ -232,17 +232,7 @@ class DetailItem extends StatelessWidget {
               });
             }
           } else {
-            final curDownload = downloadService.curDownload.value;
-            if (curDownload != null &&
-                curDownload.cid == cid &&
-                curDownload.status.isDownloading) {
-              downloadService.cancelDownload(
-                isDelete: false,
-                downloadNext: false,
-              );
-            } else {
-              downloadService.queueDownload(entry);
-            }
+            await downloadService.toggleDownload(entry);
           }
         },
         onLongPress: onLongPress,

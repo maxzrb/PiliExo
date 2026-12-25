@@ -14,11 +14,9 @@ import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
-import 'package:PiliPlus/pages/download/download/view.dart';
-import 'package:PiliPlus/pages/video/controller.dart';
+import 'package:PiliPlus/pages/video/download_panel/task_bar.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/page.dart';
-import 'package:PiliPlus/router/app_page_route.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
@@ -27,6 +25,7 @@ import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:collection/collection.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -43,8 +42,6 @@ class DownloadPanel extends StatefulWidget {
     this.videoDetail,
     required this.episodes,
     required this.scrollController,
-    required this.videoDetailController,
-    required this.heroTag,
     this.ugcIntroController,
     required this.cidSet,
   });
@@ -54,8 +51,6 @@ class DownloadPanel extends StatefulWidget {
   final VideoDetailData? videoDetail;
   final List<ugc.BaseEpisodeItem> episodes;
   final ScrollController scrollController;
-  final VideoDetailController videoDetailController;
-  final String heroTag;
   final UgcIntroController? ugcIntroController;
   final Set<int> cidSet;
 
@@ -107,6 +102,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
       children: [
         _buildHeader(),
         _buildBody(),
+        DownloadTaskBar(service: _downloadService),
         Divider(height: 1, color: dividerColor),
         _buildFooter(dividerColor),
       ],
@@ -306,20 +302,6 @@ class _DownloadPanelState extends State<DownloadPanel> {
     bool isDownloadAll = false,
     ugc.EpisodeItem? parent,
   }) {
-    final cid = episode.cid;
-    // on download
-    if (cid == null) {
-      SmartDialog.showToast('null cid');
-      return false;
-    }
-
-    if (cidSet.contains(cid)) {
-      if (kDebugMode) {
-        SmartDialog.showToast('downloaded');
-      }
-      return false;
-    }
-
     if (episode is ugc.EpisodeItem) {
       final pages = episode.pages!;
       if (pages.length > 1) {
@@ -332,12 +314,32 @@ class _DownloadPanelState extends State<DownloadPanel> {
               indexInSeason: indexInSeason,
               episode: pages[i],
               parent: episode,
+              isDownloadAll: true,
             );
           }
           return true;
         }
         return false;
       }
+    }
+
+    final cid = episode.cid;
+    if (cid == null) {
+      SmartDialog.showToast('null cid');
+      return false;
+    }
+
+    if (cidSet.contains(cid)) {
+      // 批量缓存只添加缺失的条目，不改变正在下载或已暂停的任务。
+      if (!isDownloadAll) {
+        final task = _downloadService.waitDownloadQueue.firstWhereOrNull(
+          (entry) => entry.cid == cid,
+        );
+        if (task != null) {
+          _downloadService.toggleDownload(task);
+        }
+      }
+      return false;
     }
 
     try {
@@ -617,9 +619,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
             ),
             _buildBottomBtn(
               text: '查看缓存',
-              onTap: () => Navigator.of(context).push(
-                AppPageRoute(page: () => const DownloadPage()),
-              ),
+              onTap: () => Navigator.of(context).pop(true),
             ),
           ],
         ),

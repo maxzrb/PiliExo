@@ -2340,7 +2340,7 @@ class VideoDetailController extends GetxController
           : cid.value;
       final index = episodes.indexWhere((e) => e.cid == targetCid);
 
-      showModalBottomSheet(
+      final viewDownloads = await showModalBottomSheet<bool>(
         context: context,
         useSafeArea: true,
         isScrollControlled: true,
@@ -2365,14 +2365,19 @@ class VideoDetailController extends GetxController
               pgcItem: pgcItem,
               episodes: episodes!,
               scrollController: scrollController,
-              videoDetailController: this,
-              heroTag: heroTag,
               ugcIntroController: isUgc ? ugcIntroCtr : null,
               cidSet: cidSet,
             ),
           );
         },
       );
+      // 弹窗不是 GetPageRoute。先关闭弹窗，让缓存页直接覆盖播放页，
+      // 由播放页的 didPushNext / didPopNext 统一暂停并恢复原播放状态。
+      if (viewDownloads == true &&
+          context.mounted &&
+          ModalRoute.isCurrentOf(context) == true) {
+        await Get.toNamed('/download');
+      }
     }
   }
 
