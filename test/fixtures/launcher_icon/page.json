@@ -1,0 +1,5 @@
+{
+  "selected": "Christmas",
+  "Original": ["mipmap-hdpi/ic_launcher.png", "mipmap-xhdpi/ic_launcher.png"],
+  "Christmas": ["mipmap-xxxhdpi/ic_launcher_christmas.png", "mipmap-night-xxxhdpi/ic_launcher_christmas.png"]
+}

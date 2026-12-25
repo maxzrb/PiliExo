@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="150"
+    android:viewportHeight="150">
+    <group android:translateX="25" android:translateY="25" android:scaleX="1" android:scaleY="1">
+        <group android:translateX="-23.2" android:translateY="-19.1" android:scaleX="1.4" android:scaleY="1.4">
+            <path
+                android:fillColor="#FFFFFF"
+                android:fillType="evenOdd"
+                android:pathData="M56,54L39.78,54l2.22,-10.94h14c3.02,0 5.47,2.45 5.47,5.47 0,3.02 -2.45,5.47 -5.47,5.47zM56,35.77h-9.62l-7.13,36.45h7.51L48.92,61.29h7.08c7.05,0 12.76,-5.71 12.76,-12.76 0,-7.05 -5.71,-12.76 -12.76,-12.76z" />
+        </group>
+        <path
+            android:fillColor="#FF3945"
+            android:pathData="M24.6 43Q24 31 33 21Q39.8 13.2 49.2 16.4Q57 19 62.3 29L37.1 37.3L37.5 31.4Q31.5 36.4 28 44Z" />
+        <path
+            android:fillColor="#086549"
+            android:strokeColor="#086549"
+            android:strokeLineJoin="round"
+            android:strokeWidth="3.6"
+            android:pathData="M33 34.5Q43.3 24.7 59.7 24.4C65.8 24.3 65.8 33.1 60 33.1Q47.5 33.7 38.8 41C34 45.2 28.7 38.2 33 34.5Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M33 34.5Q43.3 24.7 59.7 24.4C65.8 24.3 65.8 33.1 60 33.1Q47.5 33.7 38.8 41C34 45.2 28.7 38.2 33 34.5Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M20.4,45.7a5.5,5.5 0 1 0 11,0a5.5,5.5 0 1 0 -11,0Z" />
+        <group android:translateX="74.7" android:translateY="26.7" android:scaleX="4.7" android:scaleY="4.7">
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M0,-1 Q.12,-.17 1,0 Q.12,.17 0,1 Q-.12,.17 -1,0 Q-.12,-.17 0,-1Z" />
+        </group>
+        <group android:translateX="65.3" android:translateY="75.3" android:scaleX="3.4" android:scaleY="3.4">
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M0,-1 Q.12,-.17 1,0 Q.12,.17 0,1 Q-.12,.17 -1,0 Q-.12,-.17 0,-1Z" />
+        </group>
+    </group>
+</vector>

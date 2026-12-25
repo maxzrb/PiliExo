@@ -20,6 +20,7 @@ if (!isBuiltInKotlinEnabled) {
 android {
     namespace = "com.maxzrb.piliexo"
     compileSdk = 37
+    testOptions.unitTests.isIncludeAndroidResources = true
     ndkVersion = flutter.ndkVersion
 
     // Android versionCode 与 pubspec 的当天发布序号分开维护，避免日期变化后发生降级安装。

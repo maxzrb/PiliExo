@@ -14,6 +14,7 @@ class MainActivity : AudioServiceActivity() {
     private var mpvHdrPlugin: MpvHdrPlugin? = null
     private var hapticFeedbackPlugin: HapticFeedbackPlugin? = null
     private var androidUpdatePlugin: AndroidUpdatePlugin? = null
+    private var launcherIconPlugin: LauncherIconPlugin? = null
     private var bluetoothLatencyPlugin: BluetoothLatencyPlugin? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -26,6 +27,10 @@ class MainActivity : AudioServiceActivity() {
         hapticFeedbackPlugin?.register()
         androidUpdatePlugin = AndroidUpdatePlugin(this, flutterEngine.dartExecutor.binaryMessenger)
         androidUpdatePlugin?.register()
+        launcherIconPlugin = LauncherIconPlugin(
+            applicationContext,
+            flutterEngine.dartExecutor.binaryMessenger,
+        )
         bluetoothLatencyPlugin = BluetoothLatencyPlugin(
             this,
             flutterEngine.dartExecutor.binaryMessenger,
@@ -42,6 +47,8 @@ class MainActivity : AudioServiceActivity() {
         hapticFeedbackPlugin = null
         androidUpdatePlugin?.dispose()
         androidUpdatePlugin = null
+        launcherIconPlugin?.dispose()
+        launcherIconPlugin = null
         bluetoothLatencyPlugin?.dispose()
         bluetoothLatencyPlugin = null
         super.cleanUpFlutterEngine(flutterEngine)

@@ -404,6 +404,13 @@ List<SettingsModel> get styleSettings => [
     getSubtitle: () => '当前主题：${Pref.dynamicColor ? '动态取色' : '指定颜色'}',
     getTrailing: _themeTrailing,
   ),
+  if (Platform.isAndroid)
+    NormalModel(
+      onTap: (context, setState) => Get.toNamed('/appIconSetting'),
+      leading: const Icon(Icons.apps_rounded),
+      title: '应用图标',
+      subtitle: '原生、圣诞特别版，跟随系统亮暗模式',
+    ),
   NormalModel(
     onTap: _showMineTabsDialog,
     title: '我的页卡片',
