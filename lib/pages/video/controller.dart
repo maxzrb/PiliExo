@@ -1072,6 +1072,16 @@ class VideoDetailController extends GetxController
 
   Future<void>? _pendingPlayerInit;
 
+  // 离线切集没有网络请求间隔。等待当前加载完成，再打开最新选中的条目。
+  Future<void> _initFilePlayer(bool autoFullScreenFlag) async {
+    var revision = _sourceRevision;
+    await playerInit(autoFullScreenFlag: autoFullScreenFlag);
+    while (_ownsPlayback && revision != _sourceRevision) {
+      revision = _sourceRevision;
+      await playerInit();
+    }
+  }
+
   Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag) {
     // 起播阶段查询回调可能重复触发；复用同一个初始化任务，
     // 避免并发创建两套 HDR 播放器和原生窗口。
@@ -1083,9 +1093,10 @@ class VideoDetailController extends GetxController
             (isFileSource
                 ? true
                 : videoPlayerKey.currentState?.mounted == true)) {
-      final future = playerInit(
-        autoFullScreenFlag: autoFullScreenFlag && _autoPlay.value,
-      );
+      final enterFullScreen = autoFullScreenFlag && _autoPlay.value;
+      final future = isFileSource
+          ? _initFilePlayer(enterFullScreen)
+          : playerInit(autoFullScreenFlag: enterFullScreen);
       _pendingPlayerInit = future;
       unawaited(
         future.then<void>(
@@ -1147,7 +1158,7 @@ class VideoDetailController extends GetxController
     final DataSource source;
     if (isFileSource) {
       source = FileSource(
-        dir: args['dirPath'],
+        dir: entry.entryDirPath,
         typeTag: entry.typeTag!,
         isMp4: entry.mediaType == 1,
         hasDashAudio: entry.hasDashAudio,
@@ -1261,6 +1272,7 @@ class VideoDetailController extends GetxController
       pgcType: isUgc ? null : pgcType,
       videoType: videoType,
       onInit: () {
+        if (!_ownsPlayback || revision != _sourceRevision) return;
         videoState.value = true;
         setSubtitle(vttSubtitlesIndex.value);
       },

@@ -1,0 +1,5 @@
+[
+  {"name":"首次打开单文件缓存","cid":101,"dir":"离线视频/101","tag":"80","type":1,"audio":false},
+  {"name":"首次打开分轨缓存并续播","cid":102,"dir":"离线视频/102","tag":"64","type":2,"audio":true,"resume":12000},
+  {"name":"切换到无音轨分 P 时忽略旧目录","cid":103,"dir":"离线视频/103","tag":"32","type":2,"audio":false,"oldDir":"离线视频/102"}
+]
