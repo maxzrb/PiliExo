@@ -1,6 +1,6 @@
 # PiliExo AI 工作状态
 
-- 2026-12-25 14:25 本地分支 `feat/christmas-icon-261225` 最新图标候选 `6a4329c72d`。设置 → 外观设置 → 应用图标可选原生和圣诞特别版，默认圣诞，亮 D 暗 B，关于和全部动态共用圆形图标。双架构签名包在 `tmp/christmas-dynamics/dist/`。尚未安装或发布，版本仍为 26.12.25+1 / 61。手机上次经 ADB 确认的版本为 `a1f8576caf`，由用户自行核验。
+- 2026-12-25 14:42 `v26.12.25.2` 圣诞特别版已发布。[GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.25.2) 已设为 Latest，[ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.25.2) 已同步。标签和两个架构的 AOT 对应 `2a6e005e362b98a38e3e88ad61b869fbdeb00dd3`，版本 26.12.25+2，Android versionCode 62。用户已核验 ARM64 候选 `6a4329c72d`，按用户要求未再次安装或真机验收正式包。Flutter 501/501 和 Android 26/26 通过。
 
 - 2026-12-25 13:26 `v26.12.25.1` 已正式发布。[GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.25.1) 已设为 Latest，[ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.25.1) 已同步。版本 `26.12.25+1`，Android `versionCode=61`，标签和双架构 AOT 对应 `9f43310e0ff9da12324dc603f78d3cdec0cb1fff`。用户已核验 ARM64 候选 `f7c7d72dd4`，按用户要求跳过正式包再次安装和设备验收。Flutter 499/499 通过，两个渠道各三份文件的校验均通过。
 
@@ -3484,3 +3484,12 @@ be84b8113b0eb8504b204f481bab021ad45a75ef8d0c764f86486469a21982a7  PiliExo_androi
 - `98d82404bb` 将关于页改成圆形，`6a4329c72d` 将全部动态和关于页接到同一圆形组件。分别保持 38 和 120 逻辑像素，按系统亮暗取图。成功切换时通知已挂载的两个入口，保留原生读取失败时的回退。
 - 图标和动态相关 5 项测试、6 个 Dart 文件静态检查通过。界面渲染样例见 `tmp/christmas-dynamics/round-preview.png`。本轮未重跑全量，先前 Flutter 501 项和 Android 26 项对应 `a1f8576caf`。
 - 最新候选签名 APK 和 SHA256SUMS 在 `tmp/christmas-dynamics/dist/`。签名、插件、AOT 提交、原生库及 16 KB 对齐均已核验。两种架构各自与手机使用的候选版本同架构包相比，仅 libapp.so 内容变化。未将后续两个检查点安装到设备，未推送或发布。
+
+### 2026-12-25 14:42 - Codex
+- `v26.12.25.2` 圣诞特别版已发布。[GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.25.2) 已设为 Latest，[ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.25.2) 已同步。标签和两个架构的 AOT 对应 `2a6e005e362b98a38e3e88ad61b869fbdeb00dd3`，版本 26.12.25+2，Android versionCode 62。用户已核验 ARM64 候选 `6a4329c72d`，按用户要求未再次安装或真机验收正式包。Flutter 501/501 和 Android 26/26 通过。
+- 正式版保留已验收的程序、图标和依赖，更新版本信息、README 和日志。两包与同架构候选分别比较，774 个文件中各有 772 个完全相同，清单只变更 versionCode，另有 libapp.so 更新。原生及圣诞入口、亮暗图层、快捷方式和原生单色资源均核对通过。
+- Flutter 3.50.3 本机构建，29 个插件注册、正式证书 V2 签名、DEX、R8、原生库及 16 KB 对齐通过。使用发布参数的完整回归覆盖 86 个测试文件，无跳过，临时文件占用中断的三轮不计入结果。静态分析 0 错误、0 警告，94 条既有提示。
+- GitHub 三份文件的 digest 与本地一致。ModelScope 两个 APK 的大小与 X-Linked-ETag 一致，校验清单逐字节相同。公开 Latest、两条安装包入口、备用校验清单和标签日志均为 HTTP 200。Actions 保持禁用。产物归档在 `dist/release/v26.12.25.2/`。
+- `PiliExo_android_v26.12.25.2_arm64-v8a.apk`（33,175,415 字节）SHA-256 为 `564c8f278eb936be44aa74e6400f29372f57ee85edceee63e24992f0315f0e48`。
+- `PiliExo_android_v26.12.25.2_armeabi-v7a.apk`（33,269,645 字节）SHA-256 为 `1ff1c3599c103e3d3175de03feef420dc0f5ced3d37fa8aecf447a4b1bfe9014`。
+- `SHA256SUMS.txt`（218 字节）SHA-256 为 `bf0d1c6c2d14ab42a482ae2a78ec8500c143c2e197e583b8546404e25cf7a6c0`。
