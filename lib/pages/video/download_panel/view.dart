@@ -110,16 +110,15 @@ class _DownloadPanelState extends State<DownloadPanel> {
   }
 
   Widget _buildHeader() {
-    final textStyle = TextStyle(color: colorScheme.onSurfaceVariant);
     return Padding(
       padding: const .symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
           Expanded(
-            child: Row(
+            child: Wrap(
               spacing: 12,
+              runSpacing: 4,
               children: [
-                Text('画质', style: textStyle),
                 Builder(
                   builder: (context) => PopupMenuButton<VideoQuality>(
                     initialValue: _quality,
@@ -135,10 +134,9 @@ class _DownloadPanelState extends State<DownloadPanel> {
                           ),
                         )
                         .toList(),
-                    child: _buildPopupMenuChild(_quality.desc),
+                    child: _buildPopupMenuChild('画质', _quality.desc),
                   ),
                 ),
-                Text('音质', style: textStyle),
                 Builder(
                   builder: (context) => PopupMenuButton<AudioQuality>(
                     initialValue: _audioQuality,
@@ -154,7 +152,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
                           ),
                         )
                         .toList(),
-                    child: _buildPopupMenuChild(_audioQuality.desc),
+                    child: _buildPopupMenuChild('音质', _audioQuality.desc),
                   ),
                 ),
               ],
@@ -212,16 +210,22 @@ class _DownloadPanelState extends State<DownloadPanel> {
     );
   }
 
-  Widget _buildPopupMenuChild(String text) {
+  Widget _buildPopupMenuChild(String label, String text) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            text,
-            style: const TextStyle(height: 1),
-            strutStyle: const StrutStyle(height: 1, leading: 0),
+          Text(label, style: TextStyle(color: colorScheme.onSurfaceVariant)),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(height: 1),
+              strutStyle: const StrutStyle(height: 1, leading: 0),
+            ),
           ),
           Icon(
             size: 18,
