@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 enum LauncherIcon {
@@ -20,6 +21,13 @@ class LauncherIcons {
   final LauncherIcon selected;
   final Map<LauncherIcon, IconImages> images;
 
+  // 动态页和关于页共用一次读取，系统亮暗变化只切换已取回的图片。
+  static ValueNotifier<Future<IconImages>>? _active;
+  static ValueListenable<Future<IconImages>> get active =>
+      _active ??= ValueNotifier(
+        load(currentOnly: true).then((icons) => icons.images[icons.selected]!),
+      );
+
   static Future<LauncherIcons> load({bool currentOnly = false}) async {
     final data = await _channel.invokeMapMethod<String, Object?>(
       'images',
@@ -38,6 +46,7 @@ class LauncherIcons {
         throw const FormatException('缺少亮暗图标');
       }
     }
+    if (!currentOnly) _active?.value = SynchronousFuture(images[selected]!);
     return LauncherIcons._(selected, images);
   }
 
@@ -45,6 +54,7 @@ class LauncherIcons {
   Future<LauncherIcons> select(LauncherIcon icon) async {
     final id = await _channel.invokeMethod<String>('select', icon.id);
     if (id != icon.id) throw const FormatException('桌面图标未切换');
+    _active?.value = SynchronousFuture(images[icon]!);
     return LauncherIcons._(icon, images);
   }
 }

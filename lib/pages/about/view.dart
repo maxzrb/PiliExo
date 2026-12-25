@@ -9,11 +9,11 @@ import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
+import 'package:PiliPlus/common/widgets/image/round_launcher_icon.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/services/logger.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/android/android_helper.dart';
-import 'package:PiliPlus/utils/android/launcher_icons.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
@@ -105,7 +105,14 @@ class _AboutPageState extends State<AboutPage> {
               }
             },
             onSecondaryTap: PlatformUtils.isDesktop ? _showDialog : null,
-            child: Platform.isAndroid ? const AboutLauncherIcon() : _logo(context),
+            child: Platform.isAndroid
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      child: RoundLauncherIcon.about(fallback: _logo(context)),
+                    ),
+                  )
+                : _logo(context),
           ),
           ListTile(
             title: Text(
@@ -300,42 +307,3 @@ Widget _logo(BuildContext context) => Image.asset(
   excludeFromSemantics: true,
   cacheWidth: 150.cacheSize(context),
 );
-
-class AboutLauncherIcon extends StatefulWidget {
-  const AboutLauncherIcon({super.key});
-
-  @override
-  State<AboutLauncherIcon> createState() => _AboutLauncherIconState();
-}
-
-class _AboutLauncherIconState extends State<AboutLauncherIcon> {
-  late final _icons = LauncherIcons.load(currentOnly: true);
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
-    return FutureBuilder(
-      future: _icons,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) return _logo(context);
-        final icons = snapshot.data;
-        if (icons == null) return const SizedBox(height: 150);
-        final pair = icons.images[icons.selected]!;
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 15),
-            child: ClipOval(
-              child: Image.memory(
-                dark ? pair.dark : pair.light,
-                width: 120,
-                height: 120,
-                gaplessPlayback: true,
-                excludeFromSemantics: true,
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}

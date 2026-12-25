@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/image/round_launcher_icon.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
 import 'package:PiliPlus/models/dynamics/up.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
@@ -204,7 +207,7 @@ class _UpPanelState extends State<UpPanel> {
 
     Widget avatar;
     if (isAll) {
-      avatar = DecoratedBox(
+      final fallback = DecoratedBox(
         decoration: const BoxDecoration(
           shape: .circle,
           color: Color(0xFF5CB67B),
@@ -217,6 +220,9 @@ class _UpPanelState extends State<UpPanel> {
           color: Colors.white,
         ),
       );
+      avatar = Platform.isAndroid
+          ? RoundLauncherIcon.dynamics(fallback: fallback)
+          : fallback;
     } else if (isSearch) {
       avatar = DecoratedBox(
         decoration: BoxDecoration(

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:PiliPlus/pages/about/view.dart';
+import 'package:PiliPlus/common/widgets/image/round_launcher_icon.dart';
 import 'package:PiliPlus/pages/setting/pages/app_icon_setting.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter/foundation.dart' show listEquals;
@@ -68,14 +68,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('双列左右拼图、切换失败及重进、关于跟随系统', (tester) async {
+  testWidgets('双拼、切换失败与重进、关于和全部动态同步图标', (tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;
     final pending = Completer<void>();
     var selected = fixture['selected'] as String;
     var writes = 0;
+    var currentReads = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case 'images':
+          if (call.arguments == true) currentReads++;
           return {
             'selected': selected,
             if (call.arguments == true)
@@ -99,13 +101,33 @@ void main() {
     addTearDown(tester.view.reset);
     final actual = StringBuffer();
 
-    Future<void> open() async {
-      await tester.pumpWidget(const MaterialApp(home: AppIconSettingPage()));
+    Future<void> open({bool settings = true}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Column(
+            children: [
+              const Row(
+                children: [
+                  RoundLauncherIcon.about(fallback: SizedBox.shrink()),
+                  RoundLauncherIcon.dynamics(fallback: SizedBox.shrink()),
+                ],
+              ),
+              if (settings) const Expanded(child: AppIconSettingPage()),
+            ],
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
     }
 
     String source(Image image) {
-      final bytes = (image.image as MemoryImage).bytes;
+      final provider = image.image;
+      final bytes =
+          (provider is ResizeImage
+                  ? provider.imageProvider as MemoryImage
+                  : provider as MemoryImage)
+              .bytes;
       for (final entry in images.entries) {
         if (listEquals(bytes, entry.value.first)) return '${entry.key}.light';
         if (listEquals(bytes, entry.value.last)) return '${entry.key}.dark';
@@ -124,6 +146,14 @@ void main() {
           .data!;
     }
 
+    final dispatcher = tester.binding.platformDispatcher;
+    addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+    dispatcher.platformBrightnessTestValue = Brightness.light;
+    await open(settings: false);
+    final before = currentReads;
+    await open(settings: false);
+    expect(currentReads, before);
+    expect(currentReads, 1);
     await open();
     final grid = find.byType(SliverMasonryGrid);
     expect(grid, findsOneWidget);
@@ -176,34 +206,35 @@ void main() {
     actual.writeln('重进 ${checked()}');
 
     for (final name in images.keys) {
-      selected = name;
-      final sources = <String>[];
-      for (final brightness in [Brightness.light, Brightness.dark]) {
-        await tester.pumpWidget(
-          MediaQuery(
-            data: MediaQueryData(platformBrightness: brightness),
-            child: Theme(
-              data: brightness == Brightness.dark
-                  ? ThemeData.light()
-                  : ThemeData.dark(),
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: AboutLauncherIcon(key: ValueKey(name)),
-              ),
-            ),
-          ),
-        );
+      if (name == 'Christmas') {
+        await tester.tap(find.text('圣诞特别版'));
         await tester.pumpAndSettle();
-        final circle = find.ancestor(
-          of: find.byType(Image),
+      }
+      final about = <String>[];
+      final dynamics = <String>[];
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        dispatcher.platformBrightnessTestValue = brightness;
+        await tester.pumpAndSettle();
+        final circles = find.descendant(
+          of: find.byType(RoundLauncherIcon),
           matching: find.byType(ClipOval),
         );
-        expect(circle, findsOneWidget);
-        expect(tester.getSize(circle), const Size.square(120));
-        sources.add(source(tester.widget<Image>(find.byType(Image))));
+        expect(circles, findsNWidgets(2));
+        expect(tester.getSize(circles.first), const Size.square(120));
+        expect(tester.getSize(circles.last), const Size.square(38));
+        String readIcon(Finder circle) => source(
+          tester.widget<Image>(
+            find.descendant(of: circle, matching: find.byType(Image)),
+          ),
+        );
+        about.add(readIcon(circles.first));
+        dynamics.add(readIcon(circles.last));
       }
-      actual.writeln('关于 ${sources.join(' ')}');
+      actual
+        ..writeln('关于 ${about.join(' ')}')
+        ..writeln('全部动态 ${dynamics.join(' ')}');
     }
+    expect(currentReads, before);
     expect(
       actual.toString(),
       File('test/ref/fate/launcher-icon-page').readAsStringSync(),
