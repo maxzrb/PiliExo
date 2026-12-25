@@ -50,13 +50,13 @@ void main() {
     tester.view.physicalSize = const Size(320, 720);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      MaterialApp(
+      const MaterialApp(
         home: MediaQuery(
-          data: const MediaQueryData(
+          data: MediaQueryData(
             size: Size(320, 720),
             textScaler: TextScaler.linear(2),
           ),
-          child: const AppIconSettingPage(),
+          child: AppIconSettingPage(),
         ),
       ),
     );
