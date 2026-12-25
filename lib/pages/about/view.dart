@@ -324,12 +324,14 @@ class _AboutLauncherIconState extends State<AboutLauncherIcon> {
         return Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 15),
-            child: Image.memory(
-              dark ? pair.dark : pair.light,
-              width: 120,
-              height: 120,
-              gaplessPlayback: true,
-              excludeFromSemantics: true,
+            child: ClipOval(
+              child: Image.memory(
+                dark ? pair.dark : pair.light,
+                width: 120,
+                height: 120,
+                gaplessPlayback: true,
+                excludeFromSemantics: true,
+              ),
             ),
           ),
         );

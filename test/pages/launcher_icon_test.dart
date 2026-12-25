@@ -194,6 +194,12 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        final circle = find.ancestor(
+          of: find.byType(Image),
+          matching: find.byType(ClipOval),
+        );
+        expect(circle, findsOneWidget);
+        expect(tester.getSize(circle), const Size.square(120));
         sources.add(source(tester.widget<Image>(find.byType(Image))));
       }
       actual.writeln('关于 ${sources.join(' ')}');
