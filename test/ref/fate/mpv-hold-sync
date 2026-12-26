@@ -1,0 +1,14 @@
+queued-audio 2 2 2 2 2 2 2 2
+warm-up 2 2 2 2 2 3 3
+seek-discontinuity 2 2 2 2 2
+fast-enough 2 2 2 3 3
+4k60-at-capacity 2 2 2 2 2 2 2
+repeated-overload 2 2 2 1.75 1.75 1.75 1.75 1.75
+probe-then-back-off 2 2 2 3 3 3 3 2 2 2
+small-target 1.5 1.5 1.5 1.5
+audio-behind 2 2 2 2
+missing-clock 2 2 2 2 2 3
+base-floor 2 2 2 1.75 1.75 1.75 1.75 1.5 1.5 1.5 1.5 1.5
+not-faster-than-user 1.25 1.25 1.25
+catching-up 2 2 2 2 2 2
+at-base 1 1 1

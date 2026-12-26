@@ -3,13 +3,15 @@ saturated-4k60 2
 4k60-15s 2
 slow-but-moving 2
 small-converging -
+audio-draining -
+native-catching-up -
 short-press -
 catching-up -
 stalls-after-progress 3
 audio-behind -
 steady-speed -
 still-fast -
-another-press 4
+another-press 5
 manual-seek-or-new-source -
 missing-clock -
 within-tolerance -

@@ -8,7 +8,7 @@
     "patches": [
       {
         "file": "mpv-0.42.0-piliexo-adaptation.patch",
-        "sha256": "5a3acbdaf6a4edbd5aaee1927ea6d1a2412e6ad19dd23a915cc94e4c0b9406d6"
+        "sha256": "133039b4c3aae8c9f7aa1062d7be5f99526e23563092a023dbe6c7bb559f743e"
       },
       {
         "file": "mpv-single-track-mov-seek.patch",

@@ -69,7 +69,17 @@ int main(void)
 {
     char operation, name[80];
     while (scanf(" %c %79s", &operation, name) == 2) {
-        if (operation == 'v') {
+        if (operation == 'r') {
+            int mode, recovering;
+            double fps, speed, lag, wait;
+            if (scanf("%lf %lf %d %d %lf %lf", &fps, &speed, &mode,
+                      &recovering, &lag, &wait) != 6)
+                return 1;
+            int rate = piliexo_codec_operating_rate(fps, speed);
+            printf("%s backlog=%d pending=%d\n", name,
+                   piliexo_texture_backlog(rate, mode, recovering, lag),
+                   piliexo_texture_deadline_pending(wait, fps));
+        } else if (operation == 'v') {
             double fps, speed;
             int late, samples, elapsed_ms;
             char frames[80];

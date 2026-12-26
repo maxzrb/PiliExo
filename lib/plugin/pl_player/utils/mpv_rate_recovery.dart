@@ -5,6 +5,7 @@ class MpvRateRecovery {
   static const _tolerance = 0.05;
   static const _recoverySeconds = 3;
   double? _previousLag;
+  int _samples = 0;
   bool _pending = false;
 
   bool get pending => _pending;
@@ -12,6 +13,7 @@ class MpvRateRecovery {
   void reset() {
     _pending = false;
     _previousLag = null;
+    _samples = 0;
   }
 
   void changeRate(double from, double to) {
@@ -28,7 +30,12 @@ class MpvRateRecovery {
     }
     final previous = _previousLag;
     _previousLag = lag;
-    if (previous == null) return false;
+    _samples++;
+    // 松手后声卡中仍有高速样本，前两次读数可能先增后减。小于一秒的
+    // 积压先交给原生解码预算，避免为短时过渡触发一次更慢的精确跳转。
+    if (previous == null || (lag < 1 && _samples < _recoverySeconds)) {
+      return false;
+    }
     // 4K60 满载时每秒仅追回约 50ms，多秒积压会让输出长时间连续丢帧。
     // 按当前进展能在恢复预算内追平的小误差，继续交给播放时钟消化。
     final gain = previous - lag;

@@ -54,3 +54,14 @@ measured-4k30-steady drop=33.3%
 measured-4k30-six-frames-late drop=41.2%
 measured-4k30-bounded-catchup drop=46.7%
 decoder-has-spare-capacity drop=0.0%
+release-4k60 backlog=12 pending=1
+release-short-backlog backlog=6 pending=1
+release-in-sync backlog=0 pending=0
+release-clock-still-late backlog=0 pending=1
+release-half-frame backlog=2 pending=0
+release-steady backlog=0 pending=0
+release-no-vo backlog=0 pending=0
+release-native-hdr backlog=0 pending=0
+release-still-fast backlog=0 pending=0
+release-no-fps backlog=0 pending=0
+release-video-ahead backlog=0 pending=0

@@ -444,14 +444,15 @@ index 0000000000000000000000000000000000000000..88efa1ac233f6e85efec708b4215575b
 +#endif
 diff --git a/player/piliexo_codec_rate.h b/player/piliexo_codec_rate.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..b6916163fa6bb4ed9022a2c8ca92bc6eaf689914
+index 0000000000000000000000000000000000000000..0fb5254a8293b22c0069fcb7e829083b4b7c4418
 --- /dev/null
 +++ b/player/piliexo_codec_rate.h
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,34 @@
 +#ifndef MPV_PILIEXO_CODEC_RATE_H
 +#define MPV_PILIEXO_CODEC_RATE_H
 +
 +#include <math.h>
++#include <stdbool.h>
 +
 +// 提示解码器预留吞吐；用户选择的实际播放倍率由播放时钟控制。
 +static inline int piliexo_codec_operating_rate(double fps, double speed)
@@ -461,6 +462,23 @@ index 0000000000000000000000000000000000000000..b6916163fa6bb4ed9022a2c8ca92bc6e
 +    double demand = fps * fmax(1, speed);
 +    int rate = (int)ceil(fmin(24000, demand));
 +    return speed > 1.01 ? rate : -rate;
++}
++
++// 复速时声卡中还有高速样本。按已积压的帧数申请解码前减负，
++// 只覆盖纹理输出尚未收敛的窗口，不改变实际播放时钟。
++static inline int piliexo_texture_backlog(int rate, int drop_mode, bool recovering,
++                                          double lag)
++{
++    if (rate >= -20 || drop_mode != 1 || !recovering || !isfinite(lag) || lag <= 0.050)
++        return 0;
++    return (int)fmin(12, -rate * lag);
++}
++
++// 音画时间戳追平后，平滑过的输出时钟可能仍会把新帧排到过去。
++// 在已有的恢复窗口内，等帧的预计呈现时间回到半帧容差内再恢复超时丢帧。
++static inline bool piliexo_texture_deadline_pending(double wait, double fps)
++{
++    return fps > 20 && fps <= 240 && wait * fps < -0.5;
 +}
 +
 +#endif
@@ -562,7 +580,7 @@ index 0000000000000000000000000000000000000000..fdd19bb60e7597abbd11c6ec43295094
 +
 +#endif
 diff --git a/player/video.c b/player/video.c
-index a4fb7e635857d27c8ba817c66e3e4af15726837a..98b4429178e91e9d021eefc696907cdf657f453b 100644
+index a4fb7e635857d27c8ba817c66e3e4af15726837a..30aa9f81cf3e8b47f04e3ae0a833a710418d96fc 100644
 --- a/player/video.c
 +++ b/player/video.c
 @@ -43,6 +43,10 @@
@@ -736,7 +754,7 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..98b4429178e91e9d021eefc696907cdf
  
          double predicted = mpctx->delay / mpctx->video_speed +
                             mpctx->time_frame;
-@@ -1092,6 +1212,18 @@ void write_video(struct MPContext *mpctx)
+@@ -1092,6 +1212,32 @@ void write_video(struct MPContext *mpctx)
      struct vo_chain *vo_c = mpctx->vo_chain;
      struct vo *vo = vo_c->vo;
  
@@ -745,17 +763,31 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..98b4429178e91e9d021eefc696907cdf
 +    {
 +        int rate = piliexo_codec_operating_rate(vo_c->filter->container_fps,
 +                                               opts->playback_speed);
++        const struct piliexo_video_speed_transition *transition = &vo_c->speed_transition;
++        bool recovering = transition->release_ns > 0 && !transition->vo_recovered &&
++                          !mpctx->paused && !mpctx->hrseek_active && !mpctx->step_frames &&
++                          mpctx->audio_status == STATUS_PLAYING && mpctx->ao_chain &&
++                          !mpctx->ao_chain->ao_underrun && !ao_untimed(mpctx->ao) &&
++                          mpctx->video_status == STATUS_PLAYING &&
++                          vo->opts->video_sync != VS_NONE;
++        int backlog = piliexo_texture_backlog(rate, opts->frame_dropping, recovering,
++                                              mpctx->last_av_difference);
++        // 仅翻转预算开关，硬件吞吐提示仍为源帧率。退出时切回负值并清除旧请求。
++        if (backlog)
++            rate = -rate;
 +        if (rate != vo_c->requested_codec_rate) {
 +            vo_c->requested_codec_rate = rate;
 +            mp_decoder_wrapper_set_operating_rate(track->dec, rate);
 +        }
++        if (backlog)
++            mp_decoder_wrapper_set_frame_drops(track->dec, backlog);
 +    }
 +#endif
 +
      if (vo_c->filter->reconfig_happened) {
          mp_notify(mpctx, MPV_EVENT_VIDEO_RECONFIG, NULL);
          vo_c->filter->reconfig_happened = false;
-@@ -1101,8 +1233,30 @@ void write_video(struct MPContext *mpctx)
+@@ -1101,8 +1247,30 @@ void write_video(struct MPContext *mpctx)
      if (mpctx->video_status == STATUS_READY)
          return;
  
@@ -787,7 +819,7 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..98b4429178e91e9d021eefc696907cdf
  
      // Once the chain reached EOF nothing is read from it again.
      bool logical_eof = false;
-@@ -1215,6 +1369,11 @@ void write_video(struct MPContext *mpctx)
+@@ -1215,6 +1383,11 @@ void write_video(struct MPContext *mpctx)
          }
      }
  
@@ -799,7 +831,7 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..98b4429178e91e9d021eefc696907cdf
      // Inject vo crop to notify and reconfig if needed
      apply_video_crop(mpctx, vo);
  
-@@ -1267,6 +1426,18 @@ void write_video(struct MPContext *mpctx)
+@@ -1267,6 +1440,18 @@ void write_video(struct MPContext *mpctx)
  
      double time_frame = MPMAX(mpctx->time_frame, -1);
      int64_t pts = mp_time_ns() + (int64_t)(time_frame * 1e9);
@@ -818,7 +850,7 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..98b4429178e91e9d021eefc696907cdf
  
      // wait until VO wakes us up to get more frames
      // (NB: in theory, the 1st frame after display sync mode change uses the
-@@ -1292,11 +1463,19 @@ void write_video(struct MPContext *mpctx)
+@@ -1292,11 +1477,26 @@ void write_video(struct MPContext *mpctx)
  
      int req = vo_get_num_req_frames(mpctx->video_out);
      mp_assert(req >= 1 && req <= VO_MAX_REQ_FRAMES);
@@ -828,6 +860,13 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..98b4429178e91e9d021eefc696907cdf
 +        // 纹理输出复速时会重新启用 vo。先让显示时钟收敛，再恢复丢帧及重复帧纠偏。
 +        can_drop = piliexo_vo_recovery_can_drop(&vo_c->speed_transition, now,
 +                                               mpctx->last_av_difference);
++        // 显示同步模式自行分配垂直同步次数，不使用这里的绝对截止时间。
++        int64_t last_progress = MPMAX(vo_c->speed_transition.release_ns,
++                                       vo_c->speed_transition.progress_ns);
++        if (can_drop && !mpctx->display_sync_active && last_progress > 0 &&
++            now - last_progress < PILIEXO_VO_STALL_NS &&
++            piliexo_texture_deadline_pending(time_frame, vo_c->filter->container_fps))
++            can_drop = false;
 +    }
 +#endif
      struct vo_frame dummy = {
@@ -839,7 +878,7 @@ index a4fb7e635857d27c8ba817c66e3e4af15726837a..98b4429178e91e9d021eefc696907cdf
          .num_frames = MPMIN(mpctx->num_next_frames, req),
          .num_vsyncs = 1,
      };
-@@ -1319,13 +1498,19 @@ void write_video(struct MPContext *mpctx)
+@@ -1319,13 +1519,19 @@ void write_video(struct MPContext *mpctx)
      shift_frames(mpctx);
  
      schedule_frame(mpctx, frame);
