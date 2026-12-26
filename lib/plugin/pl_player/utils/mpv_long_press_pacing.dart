@@ -12,17 +12,22 @@ class MpvLongPressPacing {
 
   bool _probing = true;
   int _startMs = 0;
-  double _peakLag = 0;
+  int? _lastMs;
+  int? _lastPositionMs;
+  int _sustainedMs = 0;
   double? _lastLag;
 
   void resetWindow(int nowMs) {
     _startMs = nowMs;
-    _peakLag = 0;
+    _lastMs = null;
+    _lastPositionMs = null;
+    _sustainedMs = 0;
     _lastLag = null;
   }
 
   double? sample({
     required int nowMs,
+    required int positionMs,
     required double? lag,
     required double rate,
   }) {
@@ -32,15 +37,29 @@ class MpvLongPressPacing {
     }
     final previous = _lastLag;
     _lastLag = lag;
-    _peakLag = max(_peakLag, lag);
     final elapsed = nowMs - _startMs;
-    // 首窗覆盖解码预算的 500ms 测量周期。高负载下即便只保留参考帧，
-    // 视频也可能刚好只能追上当前倍率，此时不再向音频下发更高目标。
-    if (_probing && elapsed >= 500) {
-      _probing = false;
-      if (rate < target && _peakLag <= 0.08) {
-        resetWindow(nowMs);
-        return target;
+    // 切速后音频队列可能还在播放常速样本，此时音画差接近零不代表有解码余量。
+    // 先等视频真正按试运行倍率推进，至少覆盖一轮 500ms 的解码预算测量。
+    if (_probing && rate < target) {
+      final dt = nowMs - (_lastMs ?? nowMs);
+      final advance = positionMs - (_lastPositionMs ?? positionMs);
+      _lastMs = nowMs;
+      _lastPositionMs = positionMs;
+      if (lag > 0.08) {
+        _probing = false;
+      } else if (dt > 0 &&
+          dt <= 400 &&
+          lag.abs() <= 0.08 &&
+          advance >= 0.9 * rate * dt &&
+          advance <= 1.1 * rate * dt) {
+        _sustainedMs += dt;
+        if (_sustainedMs >= 500) {
+          _probing = false;
+          resetWindow(nowMs);
+          return target;
+        }
+      } else {
+        _sustainedMs = 0;
       }
     }
     // 切速会重算解码预算。等前一窗口的音频排空，避免因同一批积压连续降档。

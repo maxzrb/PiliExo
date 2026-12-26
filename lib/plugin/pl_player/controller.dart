@@ -503,7 +503,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final target = longPressTargetSpeed;
     final applied = playbackSpeed;
     if (_pacing != null && applied < target) {
-      return '目标 $target× · $applied×';
+      return '目标 $target× · $applied 倍速';
     }
     return '$target倍速';
   }
@@ -3495,6 +3495,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
       final next = pacing.sample(
         nowMs: clock.elapsedMilliseconds,
+        positionMs: player.state.position.inMilliseconds,
         lag: double.tryParse(player.getProperty('avsync')),
         rate: rate,
       );
