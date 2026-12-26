@@ -5,7 +5,7 @@ import 'package:PiliPlus/plugin/pl_player/utils/mpv_rate_recovery.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('长按复速仅在音频持续领先且积压停止缩小时校正一次', () {
+  test('长按复速仅在音频持续领先且视频无法及时追平时校正一次', () {
     final rows = jsonDecode(
       File('test/fixtures/mpv_frame_drop_policy/rate-recovery.json')
           .readAsStringSync(),

@@ -312,8 +312,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _checkRateRecovery() {
-    const trace = bool.fromEnvironment('PILIEXO_RATE_TRACE');
-    if (!trace && !_rateRecovery.pending) return;
+    if (!_rateRecovery.pending) return;
     final player = _videoPlayerController;
     if (player == null ||
         _processing ||
@@ -328,13 +327,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       return;
     }
     final lag = double.tryParse(player.getProperty('avsync'));
-    if (trace) {
-      debugPrint(
-        'PiliExoRate speed=${player.state.rate} av=$lag '
-        'video=${player.getProperty('time-pos')} audio=${player.getProperty('audio-pts')} '
-        'voDrops=${_mpvRuntimeObserver?.metrics.outputDroppedFrames}',
-      );
-    }
     if (!_rateRecovery.shouldRealign(lag)) return;
 
     // 解码已满载时，丢弃解码后的帧并不能消化积压。以已听到的音频位置
@@ -3177,6 +3169,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         !isLive &&
         !onlyPlayAudio.value) {
       _rateRecovery.changeRate(player.state.rate, speed);
+    } else {
+      _rateRecovery.reset();
     }
     // 这里只设置speed，不执行seek/open；命令向同一mpv句柄按发送顺序入队。
     // setRate在发送前更新状态，回复后不再回写速度，避免旧确认覆盖松手目标。
