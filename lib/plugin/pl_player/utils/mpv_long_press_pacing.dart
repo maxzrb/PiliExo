@@ -1,18 +1,24 @@
 import 'dart:math' show max, min;
 
-/// 只在按住期间根据实际音画差收紧临时倍率。解码前的非参考帧减负仍由核心负责。
+/// 以音画时钟检查解码前减负后的实际余量，不改用户的基础倍率和长按目标。
 class MpvLongPressPacing {
   MpvLongPressPacing({required this.base, required this.target});
 
   final double base;
   final double target;
-  double _lastLag = 0;
-  int _lastMs = 0;
-  int _changedMs = 0;
+
+  // 高倍率先试两倍，保留设置的高倍率作为解码器初始化时的吞吐申请。
+  double get initialRate => min(target, max(base, 2.0));
+
+  bool _probing = true;
+  int _startMs = 0;
+  double _peakLag = 0;
+  double? _lastLag;
 
   void resetWindow(int nowMs) {
-    _lastLag = 0;
-    _changedMs = _lastMs = nowMs;
+    _startMs = nowMs;
+    _peakLag = 0;
+    _lastLag = null;
   }
 
   double? sample({
@@ -20,29 +26,34 @@ class MpvLongPressPacing {
     required double? lag,
     required double rate,
   }) {
-    if (lag == null || !lag.isFinite || nowMs <= _lastMs) {
+    if (lag == null || !lag.isFinite) {
       resetWindow(nowMs);
       return null;
     }
-    final elapsedMs = nowMs - _lastMs;
-    final growth = lag - _lastLag;
-    _lastMs = nowMs;
+    final previous = _lastLag;
     _lastLag = lag;
-    // 给解码器一次短窗估算和一次复速过渡的机会，不把切速时的队列当成稳态。
-    if (rate <= base ||
-        lag < 0.12 ||
-        nowMs - _changedMs < 350 ||
-        elapsedMs > 500 ||
-        growth < -0.01) {
+    _peakLag = max(_peakLag, lag);
+    final elapsed = nowMs - _startMs;
+    // 首窗覆盖解码预算的 500ms 测量周期。高负载下即便只保留参考帧，
+    // 视频也可能刚好只能追上当前倍率，此时不再向音频下发更高目标。
+    if (_probing && elapsed >= 500) {
+      _probing = false;
+      if (rate < target && _peakLag <= 0.08) {
+        resetWindow(nowMs);
+        return target;
+      }
+    }
+    // 切速会重算解码预算。等前一窗口的音频排空，避免因同一批积压连续降档。
+    if (previous == null ||
+        elapsed < 800 ||
+        rate <= base ||
+        lag < 0.30 ||
+        previous < 0.30 ||
+        lag < previous - 0.01) {
       return null;
     }
-    // 音频每秒多走的媒体时间就是超出视频吞吐的倍率。向下取到 0.25 倍，
-    // 每次最多降三分之一，避免一次卡顿直接跌到常速。
-    final excess = growth * 1000 / elapsedMs;
-    final step = min(rate / 3, max(0.25, (excess * 4).ceil() / 4));
-    final next = max(base, ((rate - step) * 100).round() / 100);
-    if (next >= rate) return null;
-    _changedMs = nowMs;
-    return next;
+    resetWindow(nowMs);
+    // 如果试升后跟不上，先退回已验证的速度；更慢的设备再逐档降低。
+    return rate > initialRate ? initialRate : max(base, rate - 0.25);
   }
 }

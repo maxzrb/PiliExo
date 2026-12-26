@@ -1736,8 +1736,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                       child: Obx(
                         () => Text(
                           plPlayerController.longPressSpeedLocked.value
-                              ? '${plPlayerController.longPressTargetSpeed}倍速已锁定 · 点按解除'
-                              : '${plPlayerController.longPressTargetSpeed}倍速中${PlatformUtils.isMobile ? ' · 上滑锁定' : ''}',
+                              ? '${plPlayerController.longPressRateLabel}已锁定 · 点按解除'
+                              : '${plPlayerController.longPressRateLabel}中${PlatformUtils.isMobile ? ' · 上滑锁定' : ''}',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 13,

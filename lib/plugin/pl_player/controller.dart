@@ -499,6 +499,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             : longPressSpeed);
   }
 
+  String get longPressRateLabel {
+    final target = longPressTargetSpeed;
+    final applied = playbackSpeed;
+    if (_pacing != null && applied < target) {
+      return '目标 $target× · $applied×';
+    }
+    return '$target倍速';
+  }
+
   final RxDouble volume = RxDouble(
     PlatformUtils.isDesktop
         ? Pref.desktopVolume
@@ -3462,8 +3471,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         isMedia3Hdr ||
         onlyPlayAudio.value ||
         target <= base ||
-        target <= 1.01)
+        target <= 1.01) {
       return;
+    }
     final pacing = _pacing = MpvLongPressPacing(base: base, target: target);
     final clock = Stopwatch()..start();
     _paceTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
@@ -3513,7 +3523,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         final target = longPressTargetSpeed;
         _startLongPressPacing(target);
         final applied = _rateCoordinator.beginTemporary(
-          isMedia3Hdr ? target.clamp(0.1, 4.0).toDouble() : target,
+          isMedia3Hdr
+              ? target.clamp(0.1, 4.0).toDouble()
+              : _pacing?.initialRate ?? target,
         );
         longPressStatus.value = true;
         HapticFeedback.lightImpact();
