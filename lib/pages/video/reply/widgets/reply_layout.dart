@@ -18,6 +18,7 @@
 // ignore_for_file: library_private_types_in_public_api
 
 import 'package:PiliPlus/common/widgets/slotted_helper.dart';
+import 'package:PiliPlus/models/common/reply/reply_layout_mode.dart';
 import 'package:PiliPlus/pages/video/reply/widgets/reply_header_layout.dart';
 import 'package:flutter/rendering.dart' show BoxHitTestResult;
 import 'package:flutter/widgets.dart';
@@ -66,7 +67,7 @@ class ReplyLayout
     extends SlottedMultiChildRenderObjectWidget<_ReplyType, RenderBox> {
   const ReplyLayout({
     super.key,
-    this.pad = true,
+    this.mode = .auto,
     required this.header,
     required this.vote,
     required this.message,
@@ -76,7 +77,7 @@ class ReplyLayout
     required this.divider,
   });
 
-  final bool pad;
+  final ReplyLayoutMode mode;
 
   final Widget header;
   final Widget? vote;
@@ -102,7 +103,7 @@ class ReplyLayout
 
   @override
   _RenderReplyLayout createRenderObject(BuildContext context) {
-    return _RenderReplyLayout(pad: pad);
+    return _RenderReplyLayout(mode: mode);
   }
 
   @override
@@ -110,7 +111,7 @@ class ReplyLayout
     BuildContext context,
     _RenderReplyLayout renderObject,
   ) {
-    renderObject.pad = pad;
+    renderObject.mode = mode;
   }
 }
 
@@ -125,14 +126,13 @@ class _RenderReplyLayout extends RenderBox
   RenderBox? get divider => childForSlot(.divider);
 
   _RenderReplyLayout({
-    required this._pad,
+    required this._mode,
   });
 
-  bool _pad;
-  bool get pad => _pad;
-  set pad(bool value) {
-    if (_pad == value) return;
-    _pad = value;
+  ReplyLayoutMode _mode;
+  set mode(ReplyLayoutMode value) {
+    if (_mode == value) return;
+    _mode = value;
     markNeedsLayout();
   }
 
@@ -152,7 +152,11 @@ class _RenderReplyLayout extends RenderBox
     setOffset(header, const Offset(_kLeftPadding, _kTopPadding));
     dy += _kHeaderTotalHeight;
 
-    final needsPad = pad && maxWidth > _kPadWidth;
+    final needsPad = switch (_mode) {
+      .auto => maxWidth > _kPadWidth,
+      .fullWidth => false,
+      .indented => true,
+    };
     final double contentWidth, contentDx;
     if (needsPad) {
       contentWidth = childWidth - _kContentPaddingH;

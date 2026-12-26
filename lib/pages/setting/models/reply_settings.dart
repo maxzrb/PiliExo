@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
 import 'package:PiliPlus/grpc/reply.dart';
+import 'package:PiliPlus/models/common/reply/reply_layout_mode.dart';
 import 'package:PiliPlus/models/common/reply/reply_sort_type.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
@@ -29,12 +30,24 @@ List<SettingsModel> get replySettings => [
     setKey: SettingBoxKey.showBangumiReply,
     defaultVal: true,
   ),
+  PopupModel(
+    title: '评论区布局',
+    leading: const Icon(Icons.format_align_left),
+    value: () => Pref.replyLayoutMode,
+    items: ReplyLayoutMode.values,
+    onSelected: (value, setState) => GStorage.setting
+        .put(SettingBoxKey.replyLayoutMode, value.index)
+        .whenComplete(setState),
+  ),
   NormalModel(
     title: '评论折叠行数',
     subtitle: '0行为不折叠',
     leading: const Icon(Icons.compress),
     getTrailing: (theme) => Text(
-      '${ReplyItemGrpc.replyLengthLimit}行',
+      switch (Pref.replyLengthLimit) {
+        null => '不折叠',
+        final lines => '$lines行',
+      },
       style: theme.textTheme.titleSmall,
     ),
     onTap: _showReplyLengthDialog,
@@ -148,10 +161,10 @@ List<SettingsModel> get replySettings => [
 ];
 
 void _showReplyLengthDialog(BuildContext context, VoidCallback setState) {
-  String replyLengthLimit = ReplyItemGrpc.replyLengthLimit.toString();
+  String replyLengthLimit = (Pref.replyLengthLimit ?? 0).toString();
   showDialog(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (dialogContext) => AlertDialog(
       title: const Text('评论折叠行数'),
       content: TextFormField(
         autofocus: true,
@@ -171,15 +184,14 @@ void _showReplyLengthDialog(BuildContext context, VoidCallback setState) {
         ),
         TextButton(
           onPressed: () async {
-            try {
-              final val = int.parse(replyLengthLimit);
-              Get.back();
-              ReplyItemGrpc.replyLengthLimit = val == 0 ? null : val;
-              await GStorage.setting.put(SettingBoxKey.replyLengthLimit, val);
-              setState();
-            } catch (e) {
-              SmartDialog.showToast(e.toString());
+            final val = int.tryParse(replyLengthLimit);
+            if (val == null) {
+              SmartDialog.showToast('请输入有效的行数');
+              return;
             }
+            await GStorage.setting.put(SettingBoxKey.replyLengthLimit, val);
+            if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+            if (context.mounted) setState();
           },
           child: const Text('确定'),
         ),

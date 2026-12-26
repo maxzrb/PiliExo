@@ -230,7 +230,6 @@ class ReplyItemGrpc extends StatelessWidget {
   static final _voteRegExp = RegExp(r"^\{vote:\d+?\}$");
   static final _timeRegExp = RegExp(r'^(?:\d+[:：])?\d+[:：]\d+$');
   static bool enableWordRe = Pref.enableWordRe;
-  static int? replyLengthLimit = Pref.replyLengthLimit;
 
   void _showMore(BuildContext context) => showModalBottomSheet(
     context: context,
@@ -295,16 +294,10 @@ class ReplyItemGrpc extends StatelessWidget {
           ? _buildVoteOption(colorScheme, replyControl.voteOption)
           : null;
 
-      int? maxLines;
-      TextOverflow? overflow;
-      if (replyLevel == 1) {
-        maxLines = 6;
-        overflow = .visible;
-      }
-
+      final maxLines = replyLevel == 1 ? Pref.replyLengthLimit : null;
       message = TextMore.rich(
         maxLines: maxLines,
-        overflow: overflow,
+        overflow: maxLines == null ? null : .visible,
         primary: colorScheme.primary,
         style: const TextStyle(height: 1.75, fontSize: 14),
         TextSpan(
@@ -361,7 +354,8 @@ class ReplyItemGrpc extends StatelessWidget {
     final isTree = depth >= 0;
 
     Widget child = ReplyLayout(
-      pad: !isTree && replyLevel != 0,
+      // 线程回复由外层按深度缩进，独立预览也不再额外让出头像列。
+      mode: isTree || replyLevel == 0 ? .fullWidth : Pref.replyLayoutMode,
       header: header,
       vote: vote,
       message: message,

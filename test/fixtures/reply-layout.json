@@ -1,0 +1,14 @@
+{
+  "message": "甲\n乙\n丙\n丁\n戊\n己\n庚",
+  "cases": [
+    {"width": 360},
+    {"width": 361.14},
+    {"width": 361.14, "mode": 1, "lines": 2},
+    {"width": 360, "mode": 2, "lines": 0},
+    {"width": 360, "mode": 0, "lines": 7},
+    {"width": 420, "mode": 2, "lines": 1, "level": 2, "depth": 1},
+    {"width": 420, "mode": 2, "lines": 1, "level": 0},
+    {"width": 420, "mode": 1, "lines": 1, "level": 2},
+    {"width": 420, "mode": 0, "lines": 10}
+  ]
+}
