@@ -42,6 +42,7 @@ import 'package:PiliPlus/plugin/pl_player/utils/decoder_operating_rate.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/bluetooth_latency_service.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_audio_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_frame_drop_policy.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/mpv_rate_recovery.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/hdr_switch_trace.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/hdr_fallback_diagnostic.dart';
@@ -148,6 +149,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   num? _media3MediaBitrateBitsPerSecond;
   MpvMediaBitrateSampler? _mpvMediaBitrateSampler;
   MpvRuntimeObserver? _mpvRuntimeObserver;
+  final _rateRecovery = MpvRateRecovery();
   MpvRuntimeObserver? _hdrTraceObserver;
   Timer? _hdrTraceTimer;
   int _hdrTraceSource = 0;
@@ -242,6 +244,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _resetPlaybackInsight() {
+    _rateRecovery.reset();
     if (HdrSwitchTrace.enabled) _stopHdrTrace();
     _finishCompletedSeekRecovery();
     _stopBandwidthRefresh();
@@ -299,12 +302,63 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void _refreshBandwidthEstimate() {
     if (_bandwidthRefreshTimer == null) return;
     _mpvRuntimeObserver?.poll();
+    _checkRateRecovery();
     _playbackTelemetry = _playbackTelemetry.copyWith(
       bandwidthEstimate: insight.formatBitrate(
         _currentMediaBitrate(sampleMpv: true),
       ),
     );
     _insights.publish(finishInterval: true);
+  }
+
+  void _checkRateRecovery() {
+    const trace = bool.fromEnvironment('PILIEXO_RATE_TRACE');
+    if (!trace && !_rateRecovery.pending) return;
+    final player = _videoPlayerController;
+    if (player == null ||
+        _processing ||
+        !_playWhenReady ||
+        !player.state.playing ||
+        isLive ||
+        onlyPlayAudio.value ||
+        _mpvHdrController != null ||
+        isMedia3Hdr ||
+        isBuffering.value ||
+        _bufferingSeekTarget.value != null) {
+      return;
+    }
+    final lag = double.tryParse(player.getProperty('avsync'));
+    if (trace) {
+      debugPrint(
+        'PiliExoRate speed=${player.state.rate} av=$lag '
+        'video=${player.getProperty('time-pos')} audio=${player.getProperty('audio-pts')} '
+        'voDrops=${_mpvRuntimeObserver?.metrics.outputDroppedFrames}',
+      );
+    }
+    if (!_rateRecovery.shouldRealign(lag)) return;
+
+    // 解码已满载时，丢弃解码后的帧并不能消化积压。以已听到的音频位置
+    // 为准，只在可跳转的点播中重建一次同步，不回退到落后的视频进度。
+    final audio = double.tryParse(player.getProperty('audio-pts'));
+    final video = _nativePosition;
+    if (audio == null ||
+        !audio.isFinite ||
+        video == null ||
+        audio <= video.inMicroseconds / Duration.microsecondsPerSecond ||
+        audio >=
+            currentDuration.inMicroseconds / Duration.microsecondsPerSecond ||
+        player.getProperty('seekable') != 'yes' ||
+        player.getProperty('seeking') == 'yes') {
+      return;
+    }
+    unawaited(
+      player.command([
+        'no-osd',
+        'seek',
+        audio.toString(),
+        'absolute+exact',
+      ]),
+    );
   }
 
   void _notifyPlaybackInsight([Object? _]) {
@@ -2996,6 +3050,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   Future<void> _seekPlayer(Duration position) async {
+    _rateRecovery.reset();
     if (!isLive) _bufferingSeekTarget.value = position;
     final traceOperation = HdrSwitchTrace.enabled && _hdrTraceObserver != null
         ? HdrSwitchTrace.nextId()
@@ -3116,6 +3171,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         !identical(player, _videoPlayerController) ||
         _hdrMedia3Controller != null) {
       return;
+    }
+    if (Platform.isAndroid &&
+        _mpvHdrController == null &&
+        !isLive &&
+        !onlyPlayAudio.value) {
+      _rateRecovery.changeRate(player.state.rate, speed);
     }
     // 这里只设置speed，不执行seek/open；命令向同一mpv句柄按发送顺序入队。
     // setRate在发送前更新状态，回复后不再回写速度，避免旧确认覆盖松手目标。
