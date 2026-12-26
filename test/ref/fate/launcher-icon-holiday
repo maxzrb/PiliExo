@@ -1,0 +1,9 @@
+existing-default quiet Christmas 0 quiet
+existing-custom quiet Original 0 quiet
+new-holiday-keep ask Original 0 quiet
+new-holiday-outside ask Original 0 quiet
+new-holiday-back ask Original 0 quiet
+new-holiday-confirm ask Christmas 1 quiet
+already-selected quiet Christmas 0 quiet
+same-holiday-after-manual-change quiet Original 0 quiet
+selection-error ask Original 1 ask

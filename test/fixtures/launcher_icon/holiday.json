@@ -1,0 +1,11 @@
+[
+  ["existing-default", null, "Christmas", "skip"],
+  ["existing-custom", null, "Original", "skip"],
+  ["new-holiday-keep", "Previous", "Original", "keep"],
+  ["new-holiday-outside", "Previous", "Original", "outside"],
+  ["new-holiday-back", "Previous", "Original", "back"],
+  ["new-holiday-confirm", "Previous", "Original", "replace"],
+  ["already-selected", "Previous", "Christmas", "skip"],
+  ["same-holiday-after-manual-change", "Christmas", "Original", "skip"],
+  ["selection-error", "Previous", "Original", "fail"]
+]

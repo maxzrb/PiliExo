@@ -37,36 +37,40 @@ internal class LauncherIcons(private val context: Context) {
     fun selected(): LauncherIcon = LauncherIcon.entries.first(::enabled)
 
     fun select(target: LauncherIcon) {
-        val other = LauncherIcon.entries.single { it != target }
+        // 后续节日使用独立入口，旧图标和清单默认值都保留，确认后才关闭现有入口。
+        val others = LauncherIcon.entries.filter { it != target && enabled(it) }
         val enable = component(target)
-        val disable = component(other)
         val previous = manager.getComponentEnabledSetting(enable)
         val alreadyEnabled = enabled(target)
-        if (alreadyEnabled && !enabled(other)) return
+        if (alreadyEnabled && others.isEmpty()) return
 
         val flags = PackageManager.DONT_KILL_APP
         val on = PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         val off = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             manager.setComponentEnabledSettings(
-                listOf(
-                    PackageManager.ComponentEnabledSetting(enable, on, flags),
-                    PackageManager.ComponentEnabledSetting(disable, off, flags),
-                ),
+                buildList {
+                    add(PackageManager.ComponentEnabledSetting(enable, on, flags))
+                    for (other in others) {
+                        add(PackageManager.ComponentEnabledSetting(component(other), off, flags))
+                    }
+                },
             )
         } else {
             // 旧系统分两次写入，先保证有可启动的入口，再关闭旧入口。
             if (!alreadyEnabled) manager.setComponentEnabledSetting(enable, on, flags)
             try {
-                manager.setComponentEnabledSetting(disable, off, flags)
+                for (other in others) {
+                    manager.setComponentEnabledSetting(component(other), off, flags)
+                }
             } catch (error: RuntimeException) {
-                if (!alreadyEnabled && enabled(other)) {
+                if (!alreadyEnabled && others.any(::enabled)) {
                     manager.setComponentEnabledSetting(enable, previous, flags)
                 }
                 throw error
             }
         }
-        check(enabled(target) && !enabled(other))
+        check(enabled(target) && others.none(::enabled))
     }
 
     fun images(currentOnly: Boolean): Map<String, Any> {

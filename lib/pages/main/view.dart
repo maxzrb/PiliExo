@@ -12,6 +12,7 @@ import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/pages/home/view.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
+import 'package:PiliPlus/pages/main/widgets/holiday_theme.dart';
 import 'package:PiliPlus/pages/main/widgets/main_tab_view.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
@@ -23,7 +24,9 @@ import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/ui_power_probe.dart';
+import 'package:PiliPlus/utils/update.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -56,6 +59,12 @@ class _MainAppState extends PopScopeState<MainApp>
   @override
   void initState() {
     super.initState();
+    // 先展示节日选择，避免更新对话框叠在确认框上。
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      if (Platform.isAndroid) await HolidayTheme.current.offer(context);
+      if (mounted && Pref.autoUpdate) await Update.checkUpdate();
+    });
     if (UiPowerProbe.enabled) UiPowerProbe.start();
     addObserverMobile(this);
     if (Platform.isMacOS) {

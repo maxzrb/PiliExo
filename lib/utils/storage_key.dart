@@ -86,6 +86,7 @@ abstract final class SettingBoxKey {
       applyFilterToRankVideos = 'applyFilterToRankVideos',
       applyFilterToRelatedVideos = 'applyFilterToRelatedVideos',
       autoUpdate = 'autoUpdate',
+      lastHolidayIcon = 'lastHolidayIcon',
       maxCacheSize = 'maxCacheSize',
       defaultShowComment = 'defaultShowComment',
       replySortType = 'replySortType',

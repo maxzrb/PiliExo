@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/common/widgets/image/round_launcher_icon.dart';
+import 'package:PiliPlus/pages/main/widgets/holiday_theme.dart';
 import 'package:PiliPlus/pages/setting/pages/app_icon_setting.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
@@ -24,15 +26,71 @@ void main() {
           File('android/app/src/main/res/$file').readAsBytesSync(),
       ],
   };
-  late Directory directory;
   setUpAll(() async {
-    directory = await Directory.systemTemp.createTemp('launcher-icon-');
-    Hive.init(directory.path);
-    GStorage.setting = await Hive.openBox('setting');
+    GStorage.setting = await Hive.openBox('setting', bytes: Uint8List(0));
   });
-  tearDownAll(() async {
-    await GStorage.setting.deleteFromDisk();
-    await directory.delete();
+  tearDownAll(Hive.close);
+
+  testWidgets('节日主题只在确认后替换，已选择或已拒绝的方案不再询问', (tester) async {
+    final samples = jsonDecode(
+      File('test/fixtures/launcher_icon/holiday.json').readAsStringSync(),
+    ) as List;
+    final actual = StringBuffer();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const offer = HolidayTheme.current;
+    const key = SettingBoxKey.lastHolidayIcon;
+    for (final row in samples) {
+      final [name, previous, initial, action] = row as List;
+      if (previous == null) {
+        await GStorage.setting.delete(key);
+      } else {
+        await GStorage.setting.put(key, previous);
+      }
+      var selected = initial as String;
+      var writes = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'images') return {'selected': selected, ...images};
+        if (call.method != 'select') throw MissingPluginException();
+        writes++;
+        if (action == 'fail') throw PlatformException(code: 'denied');
+        return selected = call.arguments as String;
+      });
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: SizedBox())),
+      );
+      final context = tester.element(find.byType(Scaffold));
+      Future<String> attempt({required bool first}) async {
+        final pending = offer.offer(context);
+        await tester.pumpAndSettle();
+        final asked = find.text(offer.greeting).evaluate().isNotEmpty;
+        if (asked) {
+          expect(find.textContaining('是否替换为「圣诞特别版」'), findsOneWidget);
+          if (first) expect(writes, 0);
+          if (action == 'back') {
+            await tester.binding.handlePopRoute();
+          } else if (action == 'outside') {
+            await tester.tapAt(const Offset(4, 4));
+          } else {
+            final confirm = first && (action == 'replace' || action == 'fail');
+            await tester.tap(find.text(confirm ? '替换' : '保留当前主题'));
+          }
+          await tester.pumpAndSettle();
+        }
+        await pending;
+        return asked ? 'ask' : 'quiet';
+      }
+
+      final first = await attempt(first: true);
+      final again = await attempt(first: false);
+      actual.writeln('$name $first $selected $writes $again');
+    }
+    expect(
+      actual.toString(),
+      File('test/ref/fate/launcher-icon-holiday')
+          .readAsStringSync()
+          .replaceAll('\r\n', '\n'),
+    );
   });
 
   testWidgets('加载失败可重试，窄屏大字仍能选择两个方案', (tester) async {

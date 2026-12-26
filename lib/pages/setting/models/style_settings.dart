@@ -35,6 +35,7 @@ import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/router/page_transitions.dart';
+import 'package:PiliPlus/utils/android/launcher_icons.dart';
 import 'package:PiliPlus/utils/extension/file_ext.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
@@ -409,7 +410,8 @@ List<SettingsModel> get styleSettings => [
       onTap: (context, setState) => Get.toNamed('/appIconSetting'),
       leading: const Icon(Icons.apps_rounded),
       title: '应用图标',
-      subtitle: '原生、圣诞特别版，跟随系统亮暗模式',
+      subtitle:
+          '${LauncherIcon.values.map((icon) => icon.label).join('、')}，跟随系统亮暗模式',
     ),
   NormalModel(
     onTap: _showMineTabsDialog,
