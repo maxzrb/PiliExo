@@ -1,5 +1,13 @@
 # PiliExo AI 工作状态
 
+- 2026-12-26 15:01 `v26.12.26.1` 已设为 [GitHub Latest](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.26.1)，同步到 [ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.26.1)。应用 26.12.26+1，Android versionCode 63。标签对象 `1e36f5c41ea3ed7a7488d40ae0f2ed89b03362fd`，标签对应的源码与两个 APK 的 AOT 均为 `a894100a72b1171b9185a5952c84932fd49a1b95`。GitHub Release 498137016，镜像修订 `f0d7b1348a7c36e68ceb65de70fdc70c15ed88c6`。
+- 评论区可选自动、全宽或头像右侧缩进，一级评论按设置折叠。Android mpv 长按时根据实际音画进度调整倍率，复速阶段继续按需要跳过非参考帧。圣诞图标及原生图标选择不变。新节日以独立图标 ID 和祝福语进行一次预览确认，拒绝和关闭都不切换。发布流程已记录新增方案时保留旧资源与默认入口的要求。
+- 本机构建并使用原证书签名。Flutter 504 项、Android 27 项、原生 Python 7 项及输出时序 FATE 41 条通过。静态分析 0 错误、0 警告、94 条提示。双 ABI 均核对 29 个插件、DEX 注册、AOT 提交与离线说明、libmpv、FFmpeg、R8、V2 签名、16 KB 对齐及圣诞启动资源。GitHub 三项摘要、镜像三项摘要均与本地一致，公开 Latest 和两个 GitHub APK 链接返回 200。镜像两包 HEAD 的长度与 X-Linked-ETag 匹配，清单回读一致。Actions 保持关闭。
+- 按用户要求免重复设备验收。沿用 `e76d055` 候选版的 4K60 HEVC 长按实测和评论测试记录，播放器、原生播放库和评论实现未变。该候选版在低性能测试机上长按 2.2、9、15、30 秒均未复现持续丢帧，另一台已确认首页，布局切换此前在 `c9e53c8` 验证。正式版新增的节日确认逻辑由 9 组 FATE 样例覆盖，未再次覆盖安装或实机冷启动本次正式包。无新增待同步上游事项。
+- `PiliExo_android_v26.12.26.1_arm64-v8a.apk`（33,142,143 字节）SHA-256 为 `e0398065ad5fd91ae14007c4f5d9d74bdd97b943e33c52009a47222b101a50ae`。
+- `PiliExo_android_v26.12.26.1_armeabi-v7a.apk`（33,236,373 字节）SHA-256 为 `f8fd09b0de1b4bf1bf326add6c99b231f25d142ca092310147c5f82d36c77e71`。
+- `SHA256SUMS.txt`（218 字节）SHA-256 为 `45ae953a79bf16ffe05815a7c8c032f5c606551b8a907bbcb63be3d4e403acaa`。
+
 - 2026-12-25 20:39 `v26.12.25.2` 圆形启动图标修订已覆盖安装到手机，并同步替换 [GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.25.2) 和 [ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.25.2) 的双架构 APK 及校验清单。当前 AOT 源码为 `8cd6264226e9e3f09c54f54b14c5d8dd9d42743f`，标签仍在 `2a6e005e362b98a38e3e88ad61b869fbdeb00dd3`。版本 26.12.25+2，Android versionCode 62。
 
 - 2026-12-25 15:12 `v26.12.25.2` 已在 [GitHub Release](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.25.2) 和 [ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.25.2) 同版本覆盖。Git 标签仍指向首批源码 `2a6e005e362b98a38e3e88ad61b869fbdeb00dd3`，现有两个 APK 的 AOT 源码为 `76b2ca743c24fdd6ae8249191b9b049b7d19f2f2`。Android 版本仍为 26.12.25+2，versionCode 62。已安装首批包的用户可手动下载同架构包覆盖。
