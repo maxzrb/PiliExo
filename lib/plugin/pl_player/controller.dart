@@ -42,6 +42,7 @@ import 'package:PiliPlus/plugin/pl_player/utils/decoder_operating_rate.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/bluetooth_latency_service.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_audio_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_frame_drop_policy.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/mpv_long_press_pacing.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_rate_recovery.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/hdr_switch_trace.dart';
@@ -150,6 +151,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   MpvMediaBitrateSampler? _mpvMediaBitrateSampler;
   MpvRuntimeObserver? _mpvRuntimeObserver;
   final _rateRecovery = MpvRateRecovery();
+  Timer? _paceTimer;
+  MpvLongPressPacing? _pacing;
   MpvRuntimeObserver? _hdrTraceObserver;
   Timer? _hdrTraceTimer;
   int _hdrTraceSource = 0;
@@ -312,7 +315,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _checkRateRecovery() {
-    if (!_rateRecovery.pending) return;
+    const trace = bool.fromEnvironment('PILIEXO_RATE_TRACE');
+    if (!trace && !_rateRecovery.pending) return;
     final player = _videoPlayerController;
     if (player == null ||
         _processing ||
@@ -327,6 +331,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       return;
     }
     final lag = double.tryParse(player.getProperty('avsync'));
+    if (trace) {
+      debugPrint(
+        'PiliExoRate speed=${player.state.rate} av=$lag '
+        'video=${player.getProperty('time-pos')} audio=${player.getProperty('audio-pts')} '
+        'voDrops=${_mpvRuntimeObserver?.metrics.outputDroppedFrames}',
+      );
+    }
     if (!_rateRecovery.shouldRealign(lag)) return;
 
     // 解码已满载时，丢弃解码后的帧并不能消化积压。以已听到的音频位置
@@ -480,7 +491,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   double get longPressTargetSpeed {
     // 提示文字的 Obx 始终订阅手势状态，不能只读取普通配置或协调器字段。
     final temporaryRate = longPressStatus.value
-        ? _rateCoordinator.temporaryRate
+        ? _pacing?.target ?? _rateCoordinator.temporaryRate
         : null;
     return temporaryRate ??
         (enableAutoLongPressSpeed
@@ -1209,6 +1220,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
       _previousContextWasLive = isLive;
       _pendingMpvHdrError = null;
+      _stopLongPressPacing();
       _rateCoordinator.resetForSource();
       longPressSpeedLocked.value = false;
       longPressStatus.value = false;
@@ -3192,7 +3204,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         ]),
       );
     }
-    _insights.beginDropTransition();
+    _insights.beginDropTransition(reuseAllowance: longPressStatus.value);
     await applied;
   }
 
@@ -3213,6 +3225,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 用户选择的基础倍速不会被长按请求改写。
   Future<void> setPlaybackSpeed(double speed) {
+    _stopLongPressPacing();
     _insights.finishLongPressDropRecovery();
     longPressSpeedLocked.value = false;
     longPressStatus.value = false;
@@ -3435,10 +3448,55 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     longPressTimer = null;
   }
 
+  void _stopLongPressPacing() {
+    _paceTimer?.cancel();
+    _paceTimer = null;
+    _pacing = null;
+  }
+
+  void _startLongPressPacing(double target) {
+    final player = _videoPlayerController;
+    final base = _rateCoordinator.baseRate;
+    if (!Platform.isAndroid ||
+        player == null ||
+        isMedia3Hdr ||
+        onlyPlayAudio.value ||
+        target <= base ||
+        target <= 1.01)
+      return;
+    final pacing = _pacing = MpvLongPressPacing(base: base, target: target);
+    final clock = Stopwatch()..start();
+    _paceTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      final rate = _rateCoordinator.temporaryRate;
+      if (rate == null ||
+          !longPressStatus.value ||
+          !identical(player, _videoPlayerController) ||
+          player.disposed) {
+        _stopLongPressPacing();
+        return;
+      }
+      if (!player.state.playing ||
+          isBuffering.value ||
+          isSeeking.value ||
+          _bufferingSeekTarget.value != null ||
+          onlyPlayAudio.value) {
+        pacing.resetWindow(clock.elapsedMilliseconds);
+        return;
+      }
+      final next = pacing.sample(
+        nowMs: clock.elapsedMilliseconds,
+        lag: double.tryParse(player.getProperty('avsync')),
+        rate: rate,
+      );
+      if (next != null) unawaited(_rateCoordinator.beginTemporary(next));
+    });
+  }
+
   /// 设置长按倍速状态 live模式下禁用
   Future<void> setLongPressStatus(bool val) async {
     // 释放与取消不受锁定、直播和暂停守卫影响，避免临时速度残留。
     if (!val) {
+      _stopLongPressPacing();
       longPressSpeedLocked.value = false;
       if (!_rateCoordinator.isTemporary && !longPressStatus.value) return;
       _insights.beginLongPressDropRecovery();
@@ -3453,6 +3511,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (playerStatus.isPlaying) {
         _insights.finishLongPressDropRecovery();
         final target = longPressTargetSpeed;
+        _startLongPressPacing(target);
         final applied = _rateCoordinator.beginTemporary(
           isMedia3Hdr ? target.clamp(0.1, 4.0).toDouble() : target,
         );
@@ -3841,6 +3900,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _unbindBluetoothLatency();
     longPressSpeedLocked.value = false;
     longPressStatus.value = false;
+    _stopLongPressPacing();
     _rateCoordinator.dispose();
     _insights.cancelTimers();
     _stopBandwidthRefresh();
