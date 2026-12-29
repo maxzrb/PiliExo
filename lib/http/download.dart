@@ -2,7 +2,6 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
-import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
@@ -15,6 +14,24 @@ import 'package:collection/collection.dart';
 abstract final class DownloadHttp {
   static const String referer = "https://www.bilibili.com/";
   static const String userAgent = "Bilibili Freedoooooom/MarkII";
+
+  static Type2File _trackFile(BaseItem item, {required bool isAudio}) =>
+      Type2File(
+        id: item.id!,
+        baseUrl: VideoUtils.getCdnUrl(
+          item.playUrls.where((s) => s.isNotEmpty),
+          isAudio: isAudio,
+        ),
+        bandwidth: item.bandWidth ?? 0,
+        codecid: item.codecid ?? 0,
+        size: 0,
+        md5: '',
+        noRexcode: false,
+        frameRate: item.frameRate ?? '',
+        width: item.width ?? 1,
+        height: item.height ?? 1,
+        dashDrmType: 0,
+      );
 
   static Future<BiliDownloadMediaInfo> getVideoUrl({
     required BiliDownloadEntryInfo entry,
@@ -47,79 +64,68 @@ abstract final class DownloadHttp {
       entry.volume = response.volume;
 
       if (dash != null) {
-        final (
-          int targetQuality,
-          FormatItem targetFormat,
-          VideoDecodeFormatType targetDecode,
-          VideoItem videoDash,
-        ) = VideoUtils.findTargetVideo(
-          dash.video!,
-          entry.preferedVideoQuality,
-          response.acceptQuality,
-          response.supportFormats,
-          Pref.preferCodecs,
-        );
-        final videoUrl = VideoUtils.getCdnUrl(videoDash.playUrls);
-
-        entry
-          ..typeTag = targetQuality.toString()
-          ..videoQuality = targetQuality
-          ..preferedVideoQuality = targetQuality
-          ..qualityPithyDescription =
-              targetFormat.displayDesc ??
-              VideoQuality.fromCode(targetQuality).shortDesc;
-
-        final Type2File videoFile = Type2File(
-          id: videoDash.id!,
-          baseUrl: videoUrl,
-          bandwidth: videoDash.bandWidth ?? 0,
-          codecid: videoDash.codecid ?? 0,
-          size: 0,
-          md5: '',
-          noRexcode: false,
-          frameRate: videoDash.frameRate ?? '',
-          width: videoDash.width ?? 1,
-          height: videoDash.height ?? 1,
-          dashDrmType: 0,
-        );
-        List<Type2File>? audioFileList;
-        final List<AudioItem>? audioList = dash.audio;
-        if (audioList != null && audioList.isNotEmpty) {
-          final preferAudioQa =
-              entry.preferedAudioQuality ?? Pref.defaultAudioQa;
-          final audioDash = VideoUtils.findTargetAudio(
-            audioList,
-            preferAudioQa,
+        final audio = dash.audio
+            ?.where((track) => track.playUrls.any((url) => url.isNotEmpty))
+            .toList();
+        Type2File? audioFile;
+        if (audio != null && audio.isNotEmpty) {
+          final selected = VideoUtils.findTargetAudio(
+            audio,
+            entry.audioQuality ??
+                entry.preferedAudioQuality ??
+                Pref.defaultAudioQa,
           );
-          final audioUrl = VideoUtils.getCdnUrl(
-            audioDash.playUrls,
-            isAudio: true,
-          );
-          audioFileList = [
-            Type2File(
-              id: audioDash.id!,
-              baseUrl: audioUrl,
-              bandwidth: audioDash.bandWidth ?? 0,
-              codecid: audioDash.codecid ?? 0,
-              size: 0,
-              md5: '',
-              noRexcode: false,
-              frameRate: audioDash.frameRate ?? '',
-              width: audioDash.width ?? 1,
-              height: audioDash.height ?? 1,
-              dashDrmType: 0,
-            ),
-          ];
+          audioFile = _trackFile(selected, isAudio: true);
           entry.hasDashAudio = true;
         }
+
+        final video = <Type2File>[];
+        if (entry.audioOnly) {
+          if (audioFile == null) throw DownloadStatus.noAudioFile;
+          // 同档音质也可能切换配音，续传只比较实际选中的资源名，忽略 CDN 和签名。
+          final name = Uri.tryParse(audioFile.baseUrl)?.pathSegments.lastOrNull;
+          if ((entry.audioQuality != null &&
+                  entry.audioQuality != audioFile.id) ||
+              (entry.audioFileName != null && entry.audioFileName != name)) {
+            throw DownloadStatus.noAudioFile;
+          }
+          entry
+            ..typeTag = 'audio-${audioFile.id}'
+            ..audioQuality = audioFile.id
+            ..audioFileName = name != null && name.endsWith('.m4s')
+                ? name
+                : null;
+        } else {
+          final (
+            targetQuality,
+            targetFormat,
+            _,
+            videoDash,
+          ) = VideoUtils.findTargetVideo(
+            dash.video!,
+            entry.preferedVideoQuality,
+            response.acceptQuality,
+            response.supportFormats,
+            Pref.preferCodecs,
+          );
+          entry
+            ..typeTag = targetQuality.toString()
+            ..videoQuality = targetQuality
+            ..preferedVideoQuality = targetQuality
+            ..qualityPithyDescription =
+                targetFormat.displayDesc ??
+                VideoQuality.fromCode(targetQuality).shortDesc;
+          video.add(_trackFile(videoDash, isAudio: false));
+        }
         return Type2(
-          duration: dash.duration!,
-          video: [videoFile],
-          audio: audioFileList,
+          duration: dash.duration ?? entry.totalTimeMilli ~/ 1000,
+          video: video,
+          audio: audioFile == null ? null : [audioFile],
           referer: referer,
           userAgent: userAgent,
         );
       } else {
+        if (entry.audioOnly) throw DownloadStatus.noAudioFile;
         final first = response.durl!.first;
         final List<Type1Segment> segmentList = [
           Type1Segment(

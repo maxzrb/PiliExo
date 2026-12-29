@@ -1,0 +1,74 @@
+{
+  "audio": {
+    "track": "/192.m4s",
+    "total": 12,
+    "path": "audio-30280/audio.m4s",
+    "range": "bytes=4-",
+    "body": "0123456789ab",
+    "format": 30280,
+    "error": "没有可用的独立音轨"
+  },
+  "card": {
+    "missing": [
+      13,
+      14
+    ],
+    "all": [
+      13,
+      14,
+      21,
+      22
+    ]
+  },
+  "share": {
+    "plain": "https://www.bilibili.com/bangumi/play/ep700",
+    "progress": "https://www.bilibili.com/bangumi/play/ep700?t=12.5",
+    "danmaku": "  欢迎回来 [打call]  ",
+    "sc": "一行文字\n另一行文字"
+  },
+  "uids": {
+    "mids": [
+      10,
+      20,
+      30
+    ],
+    "counts": [
+      2,
+      2,
+      4
+    ],
+    "invalid": [
+      0,
+      0,
+      2
+    ]
+  },
+  "dates": [
+    [
+      "2025-06-02",
+      "2025-07-01"
+    ],
+    [
+      "2025-06-02",
+      "2025-06-21"
+    ],
+    [
+      "2009-06-26",
+      "2024-02-29"
+    ],
+    [
+      "2024-02-29",
+      "2024-02-29"
+    ]
+  ],
+  "emotes": {
+    "choose": [
+      "普通",
+      "旧表情"
+    ],
+    "locked": [
+      "需要勋章",
+      "该表情尚未解锁"
+    ]
+  }
+}

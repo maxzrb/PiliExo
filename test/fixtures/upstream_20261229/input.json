@@ -1,0 +1,474 @@
+{
+  "cdn": {
+    "urls": {
+      "valid": "https://a.edge.mountaintoys.cn:4483/upgcxcode/01/30280.m4s?e=1&trid=2&os=mcdn&uparams=e,trid,os",
+      "edge": "https://b.edge.mountaintoys.cn:8082/v1/resource/upgcxcode/01/30280.m4s?e=1&os=mcdn&uparams=e%2Ctrid%2Cos",
+      "missing": "https://c.edge.mountaintoys.cn:4483/upgcxcode/01/30280.m4s?e=1&os=mcdn&uparams=e,trid,os",
+      "mirror-valid": "https://upos-sz-mirrorali.bilivideo.com/upgcxcode/01/30280.m4s?e=1&trid=2&os=mcdn&uparams=e,trid,os"
+    },
+    "cases": [
+      {
+        "mode": "default",
+        "urls": [
+          "edge"
+        ]
+      },
+      {
+        "mode": "default",
+        "urls": [
+          "missing"
+        ]
+      },
+      {
+        "mode": "default",
+        "urls": [
+          "valid"
+        ]
+      },
+      {
+        "mode": "default",
+        "urls": [
+          "valid",
+          "edge"
+        ]
+      },
+      {
+        "mode": "default",
+        "urls": [
+          "edge",
+          "valid"
+        ]
+      },
+      {
+        "mode": "replace",
+        "urls": [
+          "edge"
+        ]
+      },
+      {
+        "mode": "replace",
+        "urls": [
+          "missing"
+        ]
+      },
+      {
+        "mode": "replace",
+        "urls": [
+          "valid"
+        ]
+      },
+      {
+        "mode": "replace",
+        "urls": [
+          "valid",
+          "edge"
+        ]
+      },
+      {
+        "mode": "replace",
+        "urls": [
+          "edge",
+          "valid"
+        ]
+      }
+    ]
+  },
+  "network": {
+    "offsets": [
+      "same",
+      "",
+      "next"
+    ],
+    "image": "http://example.org/b.jpg",
+    "wbi": [
+      {
+        "code": -1
+      },
+      {
+        "code": 0,
+        "data": {
+          "wbi_img": {
+            "img_url": "https://example.org/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png",
+            "sub_url": "https://example.org/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png"
+          }
+        }
+      }
+    ]
+  },
+  "live": [
+    [
+      16,
+      16,
+      32
+    ],
+    [
+      16,
+      15,
+      16
+    ],
+    [
+      24,
+      32,
+      32
+    ],
+    [
+      16,
+      16,
+      12
+    ],
+    [
+      16,
+      16,
+      16
+    ]
+  ],
+  "segments": [
+    {
+      "name": "同秒短段",
+      "spans": [
+        [
+          350,
+          570
+        ]
+      ],
+      "ticks": [
+        20,
+        360,
+        381,
+        570
+      ]
+    },
+    {
+      "name": "相邻重叠段和落点过冲",
+      "spans": [
+        [
+          1500,
+          2100
+        ],
+        [
+          300,
+          1000
+        ],
+        [
+          2100,
+          2500
+        ],
+        [
+          900,
+          1700
+        ],
+        [
+          2600,
+          3000
+        ]
+      ],
+      "ticks": [
+        100,
+        400,
+        980,
+        1620,
+        2700,
+        3000
+      ]
+    },
+    {
+      "name": "片尾限位",
+      "spans": [
+        [
+          9200,
+          12000
+        ]
+      ],
+      "ticks": [
+        9000,
+        9290,
+        9970,
+        10000,
+        9999
+      ]
+    },
+    {
+      "name": "手动前后拖动进入段中",
+      "spans": [
+        [
+          1500,
+          4500
+        ]
+      ],
+      "ticks": [
+        100,
+        2000,
+        2200,
+        4600,
+        2100,
+        2200
+      ]
+    },
+    {
+      "name": "三倍速跨段",
+      "spans": [
+        [
+          1900,
+          3200
+        ]
+      ],
+      "ticks": [
+        100,
+        2300,
+        2370
+      ],
+      "rate": 3
+    },
+    {
+      "name": "仅首次跳过",
+      "spans": [
+        [
+          1200,
+          2500
+        ]
+      ],
+      "ticks": [
+        500,
+        1300,
+        2600,
+        900,
+        1300
+      ],
+      "mode": "skipOnce"
+    },
+    {
+      "name": "每次重新进入",
+      "spans": [
+        [
+          1200,
+          2500
+        ]
+      ],
+      "ticks": [
+        500,
+        1300,
+        2600,
+        900,
+        1300
+      ]
+    },
+    {
+      "name": "手动提示每次仅出现一次",
+      "spans": [
+        [
+          1200,
+          2500
+        ]
+      ],
+      "ticks": [
+        500,
+        1300,
+        1900,
+        2600,
+        900,
+        1300
+      ],
+      "mode": "skipManually"
+    }
+  ],
+  "subtitles": {
+    "modes": [
+      "off",
+      "on",
+      "withoutAi",
+      "auto"
+    ],
+    "mixed": [
+      "ai-zh",
+      "zh-Hans"
+    ],
+    "body": [
+      {
+        "from": 0,
+        "to": 1,
+        "content": "字幕"
+      }
+    ]
+  },
+  "boost": [
+    0.7,
+    1.0,
+    1.5,
+    2.0,
+    2.0,
+    0.9
+  ],
+  "reply": {
+    "rpid": 101,
+    "mid": "23",
+    "content": {
+      "message": "原文",
+      "members": [],
+      "emote": {
+        "[笑]": {
+          "text": "[笑]",
+          "url": "a",
+          "meta": {
+            "size": 2
+          }
+        }
+      }
+    },
+    "member": {
+      "mid": "23",
+      "uname": "小明",
+      "avatar": "avatar",
+      "level_info": {
+        "current_level": 5
+      },
+      "vip": {
+        "vipStatus": 1,
+        "vipType": 2
+      },
+      "official_verify": {
+        "type": -1
+      },
+      "is_senior_member": 1,
+      "pendant": {
+        "image": "pendant"
+      },
+      "user_sailing_v2": {
+        "card_bg": {
+          "image": "card",
+          "fan": {
+            "num_desc": "001",
+            "num_prefix": "No.",
+            "color": "#000000"
+          }
+        }
+      },
+      "fans_detail": {
+        "medal_name": "勋章",
+        "medal_color": 7,
+        "medal_color_name": 8,
+        "level": 2
+      }
+    }
+  },
+  "cards": {
+    "item": {
+      "aid": 1,
+      "cid": 2,
+      "bvid": "BV12gYjzxEix",
+      "pic": "",
+      "title": "相关视频标题测试相关视频标题测试相关视频标题测试相关视频标题测试相关视频标题测试相关视频标题测试相关视频标题测试相关视频标题测试相关视频标题测试相关视频标题测试",
+      "pubdate": 1700000000,
+      "duration": 130,
+      "progress": 40,
+      "owner": {
+        "mid": 1,
+        "name": "作者"
+      },
+      "stat": {
+        "view": 12345678,
+        "danmaku": 87654321
+      }
+    },
+    "layouts": [
+      [
+        360,
+        1
+      ],
+      [
+        720,
+        1
+      ],
+      [
+        720,
+        1.8
+      ],
+      [
+        260,
+        2.5
+      ],
+      [
+        1080,
+        1.5
+      ]
+    ],
+    "heights": [
+      720,
+      360,
+      740
+    ]
+  },
+  "hot": {
+    "batches": [
+      [
+        20,
+        0,
+        false
+      ],
+      [
+        20,
+        0,
+        false
+      ],
+      [
+        20,
+        0,
+        false
+      ],
+      [
+        20,
+        1,
+        true
+      ]
+    ],
+    "sparse": [
+      [
+        20,
+        1,
+        false
+      ],
+      [
+        20,
+        0,
+        false
+      ],
+      [
+        20,
+        1,
+        false
+      ],
+      [
+        0,
+        0,
+        false
+      ]
+    ]
+  },
+  "actions": {
+    "id_str": "42",
+    "type": "DYNAMIC_TYPE_WORD",
+    "visible": true,
+    "basic": {
+      "comment_type": 17,
+      "comment_id_str": "42"
+    },
+    "modules": {
+      "module_author": {
+        "mid": 3,
+        "name": "作者",
+        "face": ""
+      },
+      "module_dynamic": {
+        "desc": {
+          "text": "动态",
+          "rich_text_nodes": []
+        }
+      },
+      "module_stat": {
+        "like": {
+          "count": 372,
+          "status": false
+        }
+      }
+    }
+  }
+}

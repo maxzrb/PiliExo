@@ -22,7 +22,9 @@ class VideoCardH extends StatelessWidget {
     this.onTap,
     this.onViewLater,
     this.onRemove,
+    this.coverSize,
   });
+  final Size? coverSize;
   final HorizontalVideoModel videoItem;
   final VoidCallback? onTap;
   final ValueChanged<int>? onViewLater;
@@ -59,8 +61,8 @@ class VideoCardH extends StatelessWidget {
                     clipBehavior: .none,
                     children: [
                       NetworkImgLayer(
-                        width: 160,
-                        height: 100,
+                        width: coverSize?.width ?? 160,
+                        height: coverSize?.height ?? 100,
                         src: videoItem.cover,
                       ),
                       if (videoItem.badge case final badge?)
@@ -185,24 +187,37 @@ class VideoCardH extends StatelessWidget {
           ),
           if (videoItem.isLive != true) ...[
             const SizedBox(height: 3),
-            Row(
-              spacing: 8,
-              children: [
-                StatWidget(
-                  type: .play,
-                  value: videoItem.stat.view,
+            if (coverSize == null)
+              _stats()
+            else
+              Padding(
+                padding: const EdgeInsets.only(right: 29),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: _stats(),
                 ),
-                StatWidget(
-                  type: .danmaku,
-                  value: videoItem.stat.danmu,
-                ),
-              ],
-            ),
+              ),
           ],
         ],
       ),
     );
   }
+
+  Widget _stats() => Row(
+    spacing: 8,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      StatWidget(
+        type: .play,
+        value: videoItem.stat.view,
+      ),
+      StatWidget(
+        type: .danmaku,
+        value: videoItem.stat.danmu,
+      ),
+    ],
+  );
 }
 
 Future<void> pushVideoH(HorizontalVideoModel videoItem) async {

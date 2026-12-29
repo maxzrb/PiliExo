@@ -17,8 +17,10 @@ class DownloadTrack {
 }
 
 class DownloadProgress {
-  DownloadProgress({required bool hasAudio})
-    : audio = hasAudio ? DownloadTrack() : null;
+  DownloadProgress({required bool hasAudio, this.audioOnly = false})
+    : audio = hasAudio || audioOnly ? DownloadTrack() : null;
+
+  final bool audioOnly;
 
   final video = DownloadTrack();
   final DownloadTrack? audio;
@@ -26,7 +28,7 @@ class DownloadProgress {
   int get received => video.received + (audio?.received ?? 0);
 
   // 两轨长度都已知后再显示百分比，避免视频先完成时误报 100%。
-  int get total => video.total <= 0 || audio?.total == 0
+  int get total => (!audioOnly && video.total <= 0) || audio?.total == 0
       ? 0
       : video.total + (audio?.total ?? 0);
 

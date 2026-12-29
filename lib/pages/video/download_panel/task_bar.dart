@@ -22,6 +22,7 @@ class DownloadTaskBar extends StatelessWidget {
         DownloadStatus.pause => ('继续下载', Icons.play_arrow_rounded),
         DownloadStatus.wait => ('开始下载', Icons.download_rounded),
         DownloadStatus.failDanmaku ||
+        DownloadStatus.noAudioFile ||
         DownloadStatus.failPlayUrl ||
         DownloadStatus.failDownload ||
         DownloadStatus.failDownloadAudio => ('重试下载', Icons.refresh_rounded),

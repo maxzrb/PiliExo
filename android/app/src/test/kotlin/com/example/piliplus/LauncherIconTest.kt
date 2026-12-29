@@ -4,7 +4,7 @@ import android.R.attr.windowSplashScreenAnimatedIcon
 import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
-import android.content.res.Resources
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -48,7 +48,7 @@ class LauncherIconTest {
                     icons.select(LauncherIcon.entries.single { it.id == action })
                 }
                 val selected = icons.selected()
-                val themeId = if (selected.splashTheme == Resources.ID_NULL) {
+                val themeId = if (action == "default") {
                     app.packageManager.getActivityInfo(ComponentName(app, MainActivity::class.java), 0)
                         .themeResource
                 } else {
@@ -89,6 +89,38 @@ class LauncherIconTest {
             }
         }
         assertEquals(File(root, "test/ref/fate/launcher-icon-splash").readLines(), actual.lines().dropLast(1))
+    }
+
+    @Test
+    fun upgradePreservesManualLauncherOverrides() {
+        val app = RuntimeEnvironment.getApplication()
+        val manager = app.packageManager
+        val intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setPackage(app.packageName)
+        val actions = javaClass.getResourceAsStream("/fixtures/launcher-upgrade")!!
+        val actual = actions.bufferedReader().useLines { lines ->
+            lines.map { row ->
+                val (name, original, christmas) = row.split(' ')
+                // 复现旧版切换时系统保存的成对覆盖值，以及从未切换的默认状态。
+                for ((id, state) in listOf("Original" to original, "Christmas" to christmas)) {
+                    val component = ComponentName(app, app.packageName + ".launcher." + id)
+                    val value = when (state) {
+                        "default" -> PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                        "on" -> PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                        "off" -> PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                        else -> error(state)
+                    }
+                    manager.setComponentEnabledSetting(component, value, PackageManager.DONT_KILL_APP)
+                }
+                val selected = LauncherIcons(app).selected()
+                val entry = manager.queryIntentActivities(intent, 0).single().activityInfo
+                val theme = app.resources.getResourceEntryName(selected.splashTheme)
+                listOf(name, entry.name.substringAfterLast('.'), selected.id, theme).joinToString(" ")
+            }.toList()
+        }
+        val ref = javaClass.getResourceAsStream("/ref/fate/launcher-upgrade")!!
+        assertEquals(ref.bufferedReader().use { it.readLines() }, actual)
     }
 
     @Test

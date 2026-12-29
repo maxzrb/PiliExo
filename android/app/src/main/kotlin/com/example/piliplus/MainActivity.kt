@@ -11,6 +11,7 @@ import io.flutter.embedding.engine.FlutterEngine
 class MainActivity : AudioServiceActivity() {
     private val backRefresh = PredictiveBackRefresh(this)
     private var hdrMedia3Plugin: HdrMedia3Plugin? = null
+    private var mpvAudioPlugin: MpvAudioPlugin? = null
     private var mpvHdrPlugin: MpvHdrPlugin? = null
     private var hapticFeedbackPlugin: HapticFeedbackPlugin? = null
     private var androidUpdatePlugin: AndroidUpdatePlugin? = null
@@ -22,6 +23,7 @@ class MainActivity : AudioServiceActivity() {
         backRefresh.register(flutterEngine.dartExecutor.binaryMessenger)
         hdrMedia3Plugin = HdrMedia3Plugin(this, flutterEngine.dartExecutor.binaryMessenger)
         hdrMedia3Plugin?.register(flutterEngine)
+        mpvAudioPlugin = MpvAudioPlugin(flutterEngine.dartExecutor.binaryMessenger)
         mpvHdrPlugin = MpvHdrPlugin(this, flutterEngine)
         hapticFeedbackPlugin = HapticFeedbackPlugin(this, flutterEngine.dartExecutor.binaryMessenger)
         hapticFeedbackPlugin?.register()
@@ -39,6 +41,8 @@ class MainActivity : AudioServiceActivity() {
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         backRefresh.dispose()
+        mpvAudioPlugin?.dispose()
+        mpvAudioPlugin = null
         mpvHdrPlugin?.dispose()
         mpvHdrPlugin = null
         hdrMedia3Plugin?.dispose()

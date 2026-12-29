@@ -3,7 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
+import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
+import 'package:PiliPlus/models_new/video/video_detail/data.dart';
+import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
+import 'package:PiliPlus/pages/common/multi_select/base.dart';
+import 'package:PiliPlus/pages/download/detail/widgets/item.dart';
+import 'package:PiliPlus/pages/video/download_panel/view.dart';
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
@@ -19,6 +25,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../fixtures/upstream_features/samples.dart';
 
 class _Player extends Fake implements PlPlayerController {
   @override
@@ -43,6 +51,17 @@ class _Page extends VideoDetailController {
 
 class _Service extends DownloadService {
   final calls = <int>[];
+  final added = <(int, bool)>[];
+  @override
+  void downloadVideo({
+    required Part page,
+    VideoDetailData? videoDetail,
+    ugc.EpisodeItem? videoArc,
+    required VideoQuality videoQuality,
+    AudioQuality? audioQuality,
+    SeasonInfo? seasonInfo,
+    bool audioOnly = false,
+  }) => added.add((page.cid!, audioOnly));
   String? rate;
   @override
   String? get downloadSpeed => rate;
@@ -85,6 +104,11 @@ BiliDownloadEntryInfo _entry(int cid, String title) => BiliDownloadEntryInfo(
   bvid: 'BV12gYjzxEix',
   pageData: PageInfo(cid: cid, page: 1, hasAlias: false, tid: 1),
 );
+
+class _Select extends Fake implements MultiSelectBase<BiliDownloadEntryInfo> {
+  @override
+  final enableMultiSelect = false.obs;
+}
 
 class _Observer with RouteAware {
   final events = <String>[];
@@ -155,6 +179,124 @@ void main() {
     expect(observer.events, isEmpty);
     return observer;
   }
+
+  testWidgets('完成的纯音频条目直接打开离线听音频页面', (tester) async {
+    final data = samples['audio'];
+    final entry = BiliDownloadEntryInfo(
+      mediaType: 2,
+      audioOnly: true,
+      audioQuality: data['preferred'],
+      hasDashAudio: true,
+      typeTag: 'audio-30280',
+      isCompleted: true,
+      totalBytes: 12,
+      downloadedBytes: 12,
+      title: '缓存音轨',
+      cover: '',
+      preferedVideoQuality: 80,
+      guessedTotalBytes: 0,
+      totalTimeMilli: 8000,
+      danmakuCount: 0,
+      avid: 1,
+      bvid: 'BV12gYjzxEix',
+      pageData: PageInfo(cid: data['cid'], page: 1, hasAlias: false, tid: 1),
+    )..entryDirPath = directory.path;
+    await tester.pumpWidget(
+      GetMaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            height: 110,
+            child: DetailItem(
+              entry: entry,
+              downloadService: _Service(),
+              onDelete: () {},
+              showTitle: true,
+              controller: _Select(),
+            ),
+          ),
+        ),
+        getPages: [
+          GetPage(
+            name: '/audio',
+            page: () => const Scaffold(body: Text('离线听音频')),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('音频 · 192K'), findsOneWidget);
+    await tester.tap(find.text('缓存音轨'));
+    await tester.pumpAndSettle();
+    expect(find.text('离线听音频'), findsOneWidget);
+    expect(Get.arguments['offline'], isTrue);
+    expect(Get.arguments['cid'], data['cid']);
+  });
+
+  testWidgets('单张合集卡片确认后只补缺项，既有任务不被切换', (tester) async {
+    final card = samples['card'];
+    final service = Get.put<DownloadService>(_Service()) as _Service;
+    final existing = List<int>.from(card['cached']);
+    final waiting = List<int>.from(card['waiting']);
+    service.downloadList.add(
+      _entry(existing.single, '已完成')..isCompleted = true,
+    );
+    service.waitDownloadQueue.add(
+      _entry(waiting.single, '已暂停')..status = DownloadStatus.pause,
+    );
+    final scroller = ScrollController();
+    addTearDown(scroller.dispose);
+    final episodes = [
+      for (final (i, parts) in (card['episodes'] as List).indexed)
+        ugc.EpisodeItem(
+          aid: 100 + i,
+          cid: parts[0],
+          title: '合集卡片$i',
+          bvid: 'BV12gYjzxEix',
+          pages: [
+            for (final cid in parts) Part(cid: cid, page: cid, part: '分P$cid'),
+          ],
+        ),
+    ];
+    await tester.pumpWidget(
+      GetMaterialApp(
+        home: Scaffold(
+          body: DownloadPanel(
+            index: 0,
+            episodes: episodes,
+            scrollController: scroller,
+            ugcIntroController: UgcIntroController(),
+            cidSet: {...existing, ...waiting},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('画质'), findsOneWidget);
+    await tap('合集卡片0');
+    expect(find.textContaining('未缓存的 2 个分P'), findsOneWidget);
+    await tap('取消');
+    expect(service.added, isEmpty);
+    await tap('仅音频');
+    expect(find.text('画质'), findsNothing);
+    expect(find.text('音质'), findsOneWidget);
+    await tap('合集卡片0');
+    await tap('确认');
+    expect(service.added.map((p) => p.$1), expected['card']['missing']);
+    expect(service.added.every((p) => p.$2), isTrue);
+    await tap('仅音频');
+    await tap('缓存全部');
+    await tap('确认');
+    expect(service.added.map((p) => p.$1), expected['card']['all']);
+    expect(service.added.last.$2, isFalse);
+    expect(service.calls, isEmpty);
+    expect(service.waitDownloadQueue.single.status, DownloadStatus.pause);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('查看缓存覆盖播放页，预测性返回取消时不提前恢复播放', (tester) async {
     PageTransitions.setEnabled(true, androidSdkInt: 34);

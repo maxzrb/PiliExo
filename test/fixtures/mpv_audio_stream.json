@@ -1,0 +1,6 @@
+{
+  "uri": "piliaudio://12.m4s",
+  "urls": ["https://one.example/12.m4s", "https://two.example/12.m4s"],
+  "fresh": ["https://new.example/12.m4s"],
+  "cases": ["normal", "playing", "renew", "release-during-renew", "release-before-renew"]
+}

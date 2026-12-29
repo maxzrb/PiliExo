@@ -1,9 +1,11 @@
+import 'dart:ffi';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:PiliPlus/models/video/play/url.dart' show Volume;
 import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:media_kit/media_kit.dart' show Player;
+import 'package:media_kit/ffi/ffi.dart';
+import 'package:media_kit/media_kit.dart' show NativePlayer, Player;
 
 enum AudioNormalization {
   disable('禁用'),
@@ -82,8 +84,9 @@ mixin AudioNormalizationMixin {
   }
 
   static const _kBoostLabel = 'piliexoVol';
-  bool _boostInstalled = false;
-  double _lastBoostGain = 1.0;
+  String? _targetGain;
+  String? _installedGain;
+  String? _appliedGain;
   Player? _volumePlayer;
 
   /// mpv 的 volume 属性是三次方曲线（`gain = (volume / 100) ^ 3`），且这层
@@ -108,48 +111,73 @@ mixin AudioNormalizationMixin {
     if (player == null) return;
     if (!identical(_volumePlayer, player)) {
       _volumePlayer = player;
-      _boostInstalled = false;
-      _lastBoostGain = 1.0;
+      _installedGain = _appliedGain = null;
     }
-    final gain = _boostGain(volume);
-    if (gain == null) {
-      if (_boostInstalled) {
-        player.setProperty('af', '');
-        _boostInstalled = false;
-        _lastBoostGain = 1.0;
-      }
-      await player.setVolume(volume * 100);
-      return;
-    }
-    if (!_boostInstalled) {
-      player.setProperty('af', _boostChain(gain));
-      _boostInstalled = true;
-      _lastBoostGain = gain;
-    } else if (gain != _lastBoostGain) {
-      _lastBoostGain = gain;
-      try {
-        // alimiter 的 level_in 是运行时参数；改增益不重建整条 af 链，
-        // 避免 OpenSL ES 在音量拖动时反复短暂重载音频输出。
-        await player.command([
-          'af-command',
-          _kBoostLabel,
-          'level_in',
-          gain.toStringAsFixed(3),
-        ]);
-      } catch (_) {
-        // 极少数构建不支持 af-command 时，退回重建一次以保持增益正确。
-        player.setProperty('af', _boostChain(gain));
-      }
-    }
-    await player.setVolume(100);
+    _targetGain = _boostGain(volume)?.toStringAsFixed(3);
+    _applyGain(player);
+    await player.setVolume(math.min(1.0, volume) * 100);
   }
 
-  static String _boostChain(double gain) =>
-      '@$_kBoostLabel:alimiter=level_in=${gain.toStringAsFixed(3)}'
-      ':level_out=1:limit=1:level=0';
+  // mpv 重建滤镜图后会恢复到安装时的参数，运行时命令需要重新应用。
+  void onAudioReconfigured(Player player) {
+    if (!identical(player, _volumePlayer)) return;
+    _appliedGain = _installedGain;
+    _applyGain(player);
+  }
 
-  /// [volume] > 1.0 时返回防削波的线性增益，否则返回 null。
-  ///
+  void _applyGain(Player player) {
+    final gain = _targetGain;
+    if (_appliedGain == gain) return;
+    if (gain == null) {
+      _removeBoost(player);
+      return;
+    }
+    if (_installedGain != null) {
+      final result = runFilterCommand(player, [
+        'af-command',
+        _kBoostLabel,
+        'level_in',
+        gain,
+        'alimiter',
+      ]);
+      if (result >= 0) {
+        _appliedGain = gain;
+        return;
+      }
+    }
+    // 首帧前滤镜图可能尚不可用。同标签替换保留其他音频滤镜。
+    final result = runFilterCommand(player, [
+      'af',
+      'add',
+      '@$_kBoostLabel:alimiter=level_in=$gain:level_out=1:limit=1:level=0',
+    ]);
+    if (result >= 0) {
+      _installedGain = _appliedGain = gain;
+    } else if (_installedGain != null) {
+      // 调低音量失败时避免沿用上次的高增益，保留目标以便下次重试。
+      _removeBoost(player);
+    }
+  }
+
+  void _removeBoost(Player player) {
+    if (runFilterCommand(player, ['af', 'remove', '@$_kBoostLabel']) >= 0) {
+      _installedGain = _appliedGain = null;
+    }
+  }
+
+  // media-kit 的 command 只将负回执发到错误流。这里需要 mpv 的实际返回值。
+  int runFilterCommand(Player player, List<String> args) {
+    if (player.disposed || player.ctx == nullptr) return -1;
+    return using((arena) {
+      final argv = arena<Pointer<Uint8>>(args.length + 1);
+      for (var i = 0; i < args.length; i++) {
+        argv[i] = args[i].toNativeUtf8(allocator: arena);
+      }
+      argv[args.length] = nullptr;
+      return NativePlayer.mpv.mpv_command(player.ctx, argv);
+    });
+  }
+
   /// level=0 关闭 alimiter 的自动电平（不做归一化），limit=1 即 0dBFS。
   static double? _boostGain(double volume) {
     if (volume <= 1.0) return null;

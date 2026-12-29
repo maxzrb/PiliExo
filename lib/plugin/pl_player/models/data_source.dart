@@ -19,7 +19,14 @@ sealed class DataSource {
   });
 }
 
+/// 当前音轨的节点列表和刷新签名的入口。只供 Android mpv 分轨点播使用。
+typedef MpvAudioSource = ({
+  List<String> urls,
+  Future<List<String>> Function() refresh,
+});
+
 class NetworkSource extends DataSource {
+  final MpvAudioSource? mpvAudio;
   final bool hdrCompatibility;
   final String? videoCodecString;
   final String? audioCodecString;
@@ -28,6 +35,7 @@ class NetworkSource extends DataSource {
 
   NetworkSource({
     this.hdrCompatibility = false,
+    this.mpvAudio,
     this.videoCodecString,
     this.audioCodecString,
     this.videoMimeType,
@@ -39,7 +47,11 @@ class NetworkSource extends DataSource {
     super.videoFrameRate,
   });
 
-  NetworkSource withAudioTrack(HdrTrackSource track) => NetworkSource(
+  NetworkSource withAudioTrack(
+    HdrTrackSource track, {
+    MpvAudioSource? mpvAudio,
+  }) => NetworkSource(
+    mpvAudio: mpvAudio,
     hdrCompatibility: hdrCompatibility,
     videoSource: videoSource,
     videoBitrate: videoBitrate,
@@ -127,6 +139,7 @@ class HdrNetworkSource extends NetworkSource {
 
   HdrNetworkSource({
     this.useMpvHdr = false,
+    super.mpvAudio,
     required this.qualityCode,
     required this.video,
     this.audio,
@@ -156,7 +169,11 @@ class HdrNetworkSource extends NetworkSource {
        );
 
   @override
-  HdrNetworkSource withAudioTrack(HdrTrackSource track) => HdrNetworkSource(
+  HdrNetworkSource withAudioTrack(
+    HdrTrackSource track, {
+    MpvAudioSource? mpvAudio,
+  }) => HdrNetworkSource(
+    mpvAudio: mpvAudio,
     useMpvHdr: useMpvHdr,
     qualityCode: qualityCode,
     video: video,

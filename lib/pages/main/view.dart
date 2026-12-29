@@ -62,7 +62,7 @@ class _MainAppState extends PopScopeState<MainApp>
     // 先展示节日选择，避免更新对话框叠在确认框上。
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      if (Platform.isAndroid) await HolidayTheme.current.offer(context);
+      if (Platform.isAndroid) await HolidayTheme.current?.offer(context);
       if (mounted && Pref.autoUpdate) await Update.checkUpdate();
     });
     if (UiPowerProbe.enabled) UiPowerProbe.start();

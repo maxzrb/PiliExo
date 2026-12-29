@@ -169,7 +169,7 @@ class AudioController extends GetxController
     final volume = desktopVolume.value;
     PlPlayerController.instance
       ?..volume.value = volume
-      ..setVolumeCapped(player, volume);
+      ..applyPlayerVolume();
     GStorage.setting.put(SettingBoxKey.desktopVolume, volume.toPrecision(3));
   }
 
@@ -558,8 +558,14 @@ class AudioController extends GetxController
   }
 
   void _bindPlayerStreams() {
-    final stream = player!.stream;
+    final output = player!;
+    final stream = output.stream;
     _subscriptions = [
+      stream.audioParams.listen((params) {
+        if (params.sampleRate != null && identical(output, player)) {
+          onAudioReconfigured(output);
+        }
+      }),
       stream.position.listen((position) {
         if (isDragging) return;
         final seconds = position.inSeconds;

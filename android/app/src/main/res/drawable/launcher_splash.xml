@@ -5,5 +5,5 @@
         android:width="144dp"
         android:height="144dp"
         android:gravity="center"
-        android:drawable="@drawable/launch_christmas"/>
+        android:drawable="@drawable/launch_original"/>
 </layer-list>

@@ -50,6 +50,13 @@ class DownloadService extends GetxService {
   final flagNotifier = SetNotifier();
   final waitDownloadQueue = RxList<BiliDownloadEntryInfo>();
   final downloadList = <BiliDownloadEntryInfo>[];
+  // 目录创建和写入索引期间，任务尚未出现在下载队列。
+  final _creating = <int>{};
+
+  bool containsCid(int cid) =>
+      _creating.contains(cid) ||
+      downloadList.any((entry) => entry.cid == cid) ||
+      waitDownloadQueue.any((entry) => entry.cid == cid);
 
   int? _curCid;
   int? get curCid => _curCid;
@@ -142,15 +149,11 @@ class DownloadService extends GetxService {
     ugc.EpisodeItem? videoArc,
     required VideoQuality videoQuality,
     AudioQuality? audioQuality,
+    bool audioOnly = false,
     SeasonInfo? seasonInfo,
   }) {
     final cid = page.cid!;
-    if (downloadList.indexWhere((e) => e.cid == cid) != -1) {
-      return;
-    }
-    if (waitDownloadQueue.indexWhere((e) => e.cid == cid) != -1) {
-      return;
-    }
+    if (containsCid(cid)) return;
     final pageData = PageInfo(
       cid: cid,
       page: page.page!,
@@ -169,6 +172,7 @@ class DownloadService extends GetxService {
     final entry = BiliDownloadEntryInfo(
       mediaType: 2,
       hasDashAudio: false,
+      audioOnly: audioOnly,
       isCompleted: false,
       totalBytes: 0,
       downloadedBytes: 0,
@@ -206,14 +210,10 @@ class DownloadService extends GetxService {
     required pgc.EpisodeItem episode,
     required VideoQuality quality,
     AudioQuality? audioQuality,
+    bool audioOnly = false,
   }) {
     final cid = episode.cid!;
-    if (downloadList.indexWhere((e) => e.cid == cid) != -1) {
-      return;
-    }
-    if (waitDownloadQueue.indexWhere((e) => e.cid == cid) != -1) {
-      return;
-    }
+    if (containsCid(cid)) return;
     final currentTime = DateTime.now().millisecondsSinceEpoch;
     final source = SourceInfo(
       avId: episode.aid!,
@@ -240,6 +240,7 @@ class DownloadService extends GetxService {
     final entry = BiliDownloadEntryInfo(
       mediaType: 2,
       hasDashAudio: false,
+      audioOnly: audioOnly,
       isCompleted: false,
       totalBytes: 0,
       downloadedBytes: 0,
@@ -272,16 +273,21 @@ class DownloadService extends GetxService {
   }
 
   Future<void> _createDownload(BiliDownloadEntryInfo entry) async {
-    final entryDir = await _getDownloadEntryDir(entry);
-    final entryDirPath = entryDir.path;
-    final entryJsonFile = File(path.join(entryDirPath, _entryFile));
-    await entryJsonFile.writeAsString(jsonEncode(entry.toJson()));
-    entry
-      ..pageDirPath = entryDir.parent.path
-      ..entryDirPath = entryDirPath
-      ..status = DownloadStatus.wait;
-    waitDownloadQueue.add(entry);
-    unawaited(queueDownload(entry, automatic: true));
+    if (!_creating.add(entry.cid)) return;
+    try {
+      final entryDir = await _getDownloadEntryDir(entry);
+      final entryDirPath = entryDir.path;
+      final entryJsonFile = File(path.join(entryDirPath, _entryFile));
+      await entryJsonFile.writeAsString(jsonEncode(entry.toJson()));
+      entry
+        ..pageDirPath = entryDir.parent.path
+        ..entryDirPath = entryDirPath
+        ..status = DownloadStatus.wait;
+      waitDownloadQueue.add(entry);
+      unawaited(queueDownload(entry, automatic: true));
+    } finally {
+      _creating.remove(entry.cid);
+    }
   }
 
   Future<Directory> _getDownloadEntryDir(BiliDownloadEntryInfo entry) async {
@@ -334,7 +340,7 @@ class DownloadService extends GetxService {
         await _updateBiliDownloadEntryJson(current);
       }
       _curCid = entry.cid;
-      entry.status = .getDanmaku;
+      entry.status = entry.audioOnly ? .getPlayUrl : .getDanmaku;
       curDownload.value = entry;
       curDownload.refresh();
       waitDownloadQueue.refresh();
@@ -346,6 +352,8 @@ class DownloadService extends GetxService {
     required BiliDownloadEntryInfo entry,
     bool isUpdate = false,
   }) async {
+    // 整个合集批量更新时跳过只缓存音频的分P。
+    if (entry.audioOnly) return true;
     final cid = entry.pageData?.cid ?? entry.source?.cid;
     if (cid == null) return false;
     final danmakuFile = File(
@@ -476,6 +484,7 @@ class DownloadService extends GetxService {
   }
 
   Future<bool> updatePlayInfo(BiliDownloadEntryInfo entry) async {
+    if (entry.audioOnly) return true;
     try {
       final pageData = entry.pageData;
       if (pageData == null) return true;
@@ -617,7 +626,8 @@ class DownloadService extends GetxService {
 
   Future<void> _startDownload(BiliDownloadEntryInfo entry) async {
     try {
-      if (!await downloadDanmaku(entry: entry) || entry.status == .pause) {
+      if ((!entry.audioOnly && !await downloadDanmaku(entry: entry)) ||
+          entry.status == .pause) {
         return;
       }
 
@@ -643,7 +653,7 @@ class DownloadService extends GetxService {
         ..mediaType = mediaFileInfo is Type2 ? 2 : 1
         ..hasDashAudio =
             mediaFileInfo is Type2 && mediaFileInfo.audio?.isNotEmpty == true;
-      if (mediaFileInfo is Type2) {
+      if (mediaFileInfo is Type2 && !entry.audioOnly) {
         final first = mediaFileInfo.video.first;
         entry.pageData
           ?..width = first.width
@@ -664,12 +674,15 @@ class DownloadService extends GetxService {
       await Future.wait([
         mediaJsonFile.writeAsString(jsonEncode(mediaFileInfo.toJson())),
         _downloadCover(entry: entry),
-        if (cachePlayInfo) updatePlayInfo(entry),
+        if (!entry.audioOnly && cachePlayInfo) updatePlayInfo(entry),
       ]);
 
       if (curDownload.value != entry || entry.status == .pause) return;
 
-      final progress = DownloadProgress(hasAudio: entry.hasDashAudio);
+      final progress = DownloadProgress(
+        hasAudio: entry.hasDashAudio,
+        audioOnly: entry.audioOnly,
+      );
       void onDone([Object? error]) => _onTrackDone(entry, progress);
       switch (mediaFileInfo) {
         case Type1 mediaFileInfo:
@@ -682,12 +695,14 @@ class DownloadService extends GetxService {
           );
           break;
         case Type2 mediaFileInfo:
-          _downloadManager = DownloadManager(
-            url: mediaFileInfo.video.first.baseUrl,
-            path: path.join(videoDir.path, PathUtils.videoNameType2),
-            track: progress.video,
-            onDone: onDone,
-          );
+          if (!entry.audioOnly) {
+            _downloadManager = DownloadManager(
+              url: mediaFileInfo.video.first.baseUrl,
+              path: path.join(videoDir.path, PathUtils.videoNameType2),
+              track: progress.video,
+              onDone: onDone,
+            );
+          }
           final audio = mediaFileInfo.audio;
           if (audio != null && audio.isNotEmpty) {
             _audioDownloadManager = DownloadManager(
@@ -702,7 +717,7 @@ class DownloadService extends GetxService {
           throw const FormatException('不支持的缓存格式');
       }
       _progress = progress;
-      _updateCurStatus(.downloading);
+      _updateCurStatus(entry.audioOnly ? .audioDownloading : .downloading);
       final clock = Stopwatch()..start();
       _progressTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         progress.sample(clock.elapsed);
@@ -712,6 +727,12 @@ class DownloadService extends GetxService {
       });
     } catch (e, s) {
       if (entry.status == .pause) return;
+      if (e == DownloadStatus.noAudioFile) {
+        _updateCurStatus(.noAudioFile);
+        waitDownloadQueue.refresh();
+        nextDownload();
+        return;
+      }
       _updateCurStatus(DownloadStatus.failPlayUrl);
       if (kDebugMode) {
         debugPrint('get download url error: $e\n\n$s');
@@ -756,7 +777,7 @@ class DownloadService extends GetxService {
     return _downloadLock.synchronized(() async {
       // 上次下载的回调可能在暂停、切换或同一条目重试后到达。
       if (_progress != progress) return;
-      final video = _downloadManager!.status;
+      final video = _downloadManager?.status;
       final audio = _audioDownloadManager?.status;
       _syncProgress(entry, progress);
       if (video == .failDownload || audio == .failDownload) {
@@ -765,8 +786,9 @@ class DownloadService extends GetxService {
           video == .failDownload ? .failDownload : .failDownloadAudio,
         );
         await _updateBiliDownloadEntryJson(entry);
-      } else if (video == .completed &&
-          (audio == null || audio == .completed)) {
+      } else if (entry.audioOnly
+          ? audio == .completed
+          : video == .completed && (audio == null || audio == .completed)) {
         _progressTimer?.cancel();
         _progressTimer = null;
         _progress = null;

@@ -47,8 +47,12 @@ class PackageHeaderRes extends PackageHeader {
   final int totalSize;
   final int headerSize;
 
+  /// 固定头长度：totalSize(4) + headerSize(2) + protocolVer(2)
+  /// + operationCode(4) + seq(4)，即读取 seq 至少需要 16 字节。
+  static const int fixedHeaderSize = 0x10;
+
   static PackageHeaderRes? fromBytesData(Uint8List data) {
-    if (data.length < 10) {
+    if (data.length < fixedHeaderSize) {
       logger.w('数据不足以解析PackageHeader');
       return null;
     }
@@ -59,6 +63,17 @@ class PackageHeaderRes extends PackageHeader {
     final protocolVer = byteData.getUint16(6, Endian.big);
     final operationCode = byteData.getUint32(8, Endian.big);
     final seq = byteData.getUint32(12, Endian.big);
+
+    if (headerSize < fixedHeaderSize || headerSize > data.length) {
+      logger.w('PackageHeader 头长非法: headerSize=$headerSize len=${data.length}');
+      return null;
+    }
+    if (totalSize < headerSize) {
+      logger.w(
+        'PackageHeader 总长非法: totalSize=$totalSize headerSize=$headerSize',
+      );
+      return null;
+    }
 
     return PackageHeaderRes(
       totalSize: totalSize,
@@ -217,7 +232,7 @@ class LiveMessageStream {
           ? value
           : Uint8List.fromList(value);
       final subHeader = PackageHeaderRes.fromBytesData(data);
-      if (subHeader != null) {
+      if (subHeader != null && subHeader.totalSize <= data.length) {
         final msgBody = utf8.decode(
           data.sublist(subHeader.headerSize, subHeader.totalSize),
         );
@@ -269,8 +284,9 @@ class LiveMessageStream {
 
   @pragma('vm:notify-debugger-on-exception')
   void onData(dynamic data) {
-    final header = PackageHeaderRes.fromBytesData(data as Uint8List);
-    if (header != null) {
+    if (data is! Uint8List) return;
+    final header = PackageHeaderRes.fromBytesData(data);
+    if (header != null && header.totalSize <= data.length) {
       List<int> decompressedData = const [];
       //心跳包回复不用处理
       if (header.operationCode == 3) return;
@@ -285,12 +301,12 @@ class LiveMessageStream {
             return;
           case 2:
             decompressedData = ZLibDecoder().convert(
-              Uint8List.sublistView(data, 0x10),
+              Uint8List.sublistView(data, header.headerSize, header.totalSize),
             );
             break;
           case 3:
             decompressedData = const BrotliDecoder().convert(
-              Uint8List.sublistView(data, 0x10),
+              Uint8List.sublistView(data, header.headerSize, header.totalSize),
             );
           //debugPrint('Body: ${utf8.decode()}');
         }

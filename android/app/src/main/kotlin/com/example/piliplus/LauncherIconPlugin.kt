@@ -5,7 +5,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
@@ -17,8 +16,7 @@ import java.io.ByteArrayOutputStream
 
 internal enum class LauncherIcon(val id: String, val resource: Int, val splashTheme: Int) {
     ORIGINAL("Original", R.mipmap.ic_launcher, R.style.OriginalLaunchTheme),
-    // 清除系统保存的覆盖值，让默认方案始终使用清单里的启动主题。
-    CHRISTMAS("Christmas", R.mipmap.ic_launcher_christmas, Resources.ID_NULL),
+    CHRISTMAS("Christmas", R.mipmap.ic_launcher_christmas, R.style.ChristmasLaunchTheme),
 }
 
 internal class LauncherIcons(private val context: Context) {
@@ -29,7 +27,8 @@ internal class LauncherIcons(private val context: Context) {
 
     private fun enabled(icon: LauncherIcon): Boolean =
         when (manager.getComponentEnabledSetting(component(icon))) {
-            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> icon == LauncherIcon.CHRISTMAS
+            // 仅未手动切换的用户跟随清单恢复原生，两种显式状态都由系统保留。
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> icon == LauncherIcon.ORIGINAL
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
             else -> false
         }
@@ -112,7 +111,7 @@ internal class LauncherIconPlugin(private val activity: Activity, messenger: Bin
     private val icons = LauncherIcons(activity.applicationContext)
     private var splashRestored = false
 
-    // 旧包已经切到原生图标的用户，在升级后的首帧显示后补齐系统保存的启动主题。
+    // 旧包的圣诞启动图标依赖清单。升级后的首帧补齐手动选择圣诞版的系统覆盖值。
     fun restoreSplashTheme() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || splashRestored) return
         splashRestored = true
@@ -123,7 +122,7 @@ internal class LauncherIconPlugin(private val activity: Activity, messenger: Bin
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || activity.isDestroyed) return
         try {
             val icon = selected ?: icons.selected()
-            if (selected != null || icon.splashTheme != Resources.ID_NULL) {
+            if (selected != null || icon != LauncherIcon.ORIGINAL) {
                 activity.splashScreen.setSplashScreenTheme(icon.splashTheme)
             }
         } catch (error: RuntimeException) {

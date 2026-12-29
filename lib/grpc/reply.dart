@@ -6,6 +6,7 @@ import 'package:PiliPlus/grpc/url.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/reply_at_filter.dart';
+import 'package:PiliPlus/utils/reply_author.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:fixnum/fixnum.dart';
 
@@ -65,14 +66,14 @@ abstract final class ReplyGrpc {
   }
 
   static bool needRemoveGrpc(ReplyInfo reply) {
-    return GlobalData().blackMids.contains(reply.mid.toInt()) ||
+    return GlobalData().blackMids.contains(reply.authorMid.toInt()) ||
         _blockReplyAtCount(reply) ||
         _blockAtOnlyReply(reply) ||
         (antiGoodsReply && _needRemoveGoodGrpc(reply)) ||
         (enableFilter && replyRegExp.hasMatch(reply.content.message)) ||
         (enableUpNameFilter &&
-            reply.member.name.isNotEmpty &&
-            replyUpNameRegExp.hasMatch(reply.member.name));
+            reply.authorName.isNotEmpty &&
+            replyUpNameRegExp.hasMatch(reply.authorName));
   }
 
   static Future<LoadingState<MainListReply>> mainList({

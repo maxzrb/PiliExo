@@ -202,7 +202,7 @@
         <activity-alias
             android:name="${applicationId}.launcher.Original"
             android:targetActivity=".MainActivity"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher">
             <intent-filter>
@@ -217,7 +217,7 @@
         <activity-alias
             android:name="${applicationId}.launcher.Christmas"
             android:targetActivity=".MainActivity"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_christmas">
             <intent-filter>

@@ -252,24 +252,66 @@ abstract final class RequestUtils {
   }
 
   static ReplyInfo replyCast(Map res) {
-    Map? emote = res['content']['emote'];
-    emote?.forEach((key, value) {
-      value['size'] = value['meta']['size'];
-    });
-    return ReplyInfo.create()..mergeFromProto3Json(
-      res
-        ..['content'].remove('members')
-        ..['id'] = res['rpid']
-        ..['member']['name'] = res['member']['uname']
-        ..['member']['face'] = res['member']['avatar']
-        ..['member']['level'] = res['member']['level_info']['current_level']
-        ..['member']['vipStatus'] = res['member']['vip']['vipStatus']
-        ..['member']['vipType'] = res['member']['vip']['vipType']
-        ..['member']['officialVerifyType'] =
-            res['member']['official_verify']['type']
-        ..['content']['emotes'] = emote,
-      ignoreUnknownFields: true,
-    );
+    final member = res['member'] as Map? ?? const {};
+    final mid = member['mid'] ?? res['mid'];
+    final vip = member['vip'];
+    final verifyType = member['official_verify']?['type'];
+    final card = member['user_sailing_v2']?['card_bg'];
+    final fan = card?['fan'];
+    final medal = member['fans_detail'];
+    final basic = {
+      'mid': ?mid,
+      'name': ?member['uname'],
+      'face': ?member['avatar'],
+      'level': ?member['level_info']?['current_level'],
+    };
+    final content = Map<String, dynamic>.from(res['content'])
+      ..remove('members');
+    if (content['emote'] case final Map emotes) {
+      content['emotes'] = emotes.map(
+        (key, value) => MapEntry(key, {
+          ...value as Map,
+          'size': ?value['meta']?['size'],
+        }),
+      );
+    }
+    // HTTP 新发的评论也走 gRPC 展示，并保留旧版缓存的作者字段。
+    return ReplyInfo.create()..mergeFromProto3Json({
+      ...res,
+      'id': res['rpid'],
+      'mid': ?(res['mid'] ?? mid),
+      'content': content,
+      'member': {
+        ...basic,
+        'vipStatus': ?vip?['vipStatus'],
+        'vipType': ?vip?['vipType'],
+        'officialVerifyType': ?verifyType,
+      },
+      'memberV2': {
+        'basic': basic,
+        if (vip != null)
+          'vip': {
+            'type': ?vip['vipType'],
+            'status': ?vip['vipStatus'],
+          },
+        if (verifyType != null) 'official': {'verifyType': verifyType},
+        'senior': {'isSeniorMember': ?member['is_senior_member']},
+        'garb': {
+          'pendantImage': ?member['pendant']?['image'],
+          'cardImage': ?card?['image'],
+          'cardNumber': ?fan?['num_desc'],
+          'cardFanColor': ?fan?['color'],
+          'fanNumPrefix': ?fan?['num_prefix'],
+        },
+        if (medal != null)
+          'medal': {
+            'name': ?medal['medal_name'],
+            'level': ?medal['level'],
+            'colorName': ?medal['medal_color_name'],
+            'colorStart': ?medal['medal_color'],
+          },
+      },
+    }, ignoreUnknownFields: true);
   }
 
   // static Future<dynamic> getWwebid(mid) async {

@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import 'package:PiliPlus/grpc/bilibili/main/community/reply/v1.pb.dart';
+import 'package:PiliPlus/utils/reply_author.dart';
 import 'package:collection/collection.dart';
 import 'package:fixnum/fixnum.dart';
 
@@ -427,8 +428,8 @@ extension type ReplyTree._(List<ReplyTreeNode> _vis)
       }
     }
     // 3) 自回复：无mid属性
-    if (parent.name == reply.member.name) {
-      return (2, reply.member);
+    if (parent.name == reply.authorName) {
+      return (2, Member(name: reply.authorName, mid: reply.authorMid));
     }
     // 4) 可能自回复但改名，也可能是古早回复无member信息
     return (3, Member(name: parent.name, mid: parent.mid));

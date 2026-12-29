@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:PiliPlus/pages/live_room/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/backends/media3_hdr.dart';
 
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -56,6 +57,23 @@ void main() {
     await hiveDirectory.delete(recursive: true);
   });
 
+  test('无后端时双击不启动，直播全屏状态跟随播放控制器', () async {
+    expect(controller.hasPlaybackBackend, isFalse);
+    expect(controller.isCompleted, isFalse);
+    await controller.onDoubleTapCenter();
+    expect(controller.playWhenReady, isFalse);
+    final room = LiveRoomController('test-room', roomId: 42);
+    addTearDown(() {
+      room.plPlayerController
+        ..isLive = false
+        ..dispose();
+    });
+    for (final full in [false, true, false]) {
+      controller.isFullScreen.value = full;
+      expect(room.isFullScreen, full);
+    }
+  });
+
   test('Media3 连续进度保留每个采样点，每轮只发布一次洞察', () async {
     final input = jsonDecode(
       File('test/fixtures/media3-progress.json').readAsStringSync(),
@@ -77,7 +95,9 @@ void main() {
       backend,
       NetworkSource(videoSource: input['url'], audioSource: null),
     );
+    expect(player.hasPlaybackBackend, isFalse);
     await backend.initialize();
+    expect(player.hasPlaybackBackend, isTrue);
     addTearDown(() {
       player.playerStatus.value = .paused;
       player.dispose();

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:PiliPlus/common/widgets/image/round_launcher_icon.dart';
 import 'package:PiliPlus/pages/main/widgets/holiday_theme.dart';
 import 'package:PiliPlus/pages/setting/pages/app_icon_setting.dart';
+import 'package:PiliPlus/utils/android/launcher_icons.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter/foundation.dart' show listEquals;
@@ -38,7 +39,7 @@ void main() {
     final actual = StringBuffer();
     final messenger = tester.binding.defaultBinaryMessenger;
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    const offer = HolidayTheme.current;
+    const offer = HolidayTheme(LauncherIcon.christmas, '圣诞节快乐！');
     const key = SettingBoxKey.lastHolidayIcon;
     for (final row in samples) {
       final [name, previous, initial, action] = row as List;

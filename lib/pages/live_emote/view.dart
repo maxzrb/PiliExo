@@ -11,6 +11,7 @@ import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/models_new/live/live_emote/datum.dart';
 import 'package:PiliPlus/models_new/live/live_emote/emoticon.dart';
 import 'package:PiliPlus/pages/live_emote/controller.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -97,6 +98,10 @@ class _LiveEmotePanelState extends State<LiveEmotePanel>
                                     Radius.circular(6),
                                   ),
                                   onTap: () {
+                                    if (e.locked) {
+                                      SmartDialog.showToast(e.unlockHint);
+                                      return;
+                                    }
                                     if (item.pkgType == 3) {
                                       widget.onChoose(e, width, height);
                                     } else {
@@ -108,18 +113,13 @@ class _LiveEmotePanelState extends State<LiveEmotePanel>
                                     size: 70,
                                     colorScheme: theme.colorScheme,
                                     url: e.url,
-                                    emote: e.emoji,
+                                    emote: e.locked ? e.unlockHint : e.emoji,
                                     triggerMode: kTriggerMode,
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(6),
-                                      child: NetworkImgLayer(
-                                        fit: BoxFit.contain,
-                                        src: e.url,
-                                        width: width,
-                                        height: height,
-                                        type: ImageType.emote,
-                                        quality: item.pkgType == 3 ? 1 : 80,
-                                      ),
+                                    child: _emoteImage(
+                                      e,
+                                      width,
+                                      height,
+                                      item.pkgType == 3,
                                     ),
                                   ),
                                 ),
@@ -160,6 +160,42 @@ class _LiveEmotePanelState extends State<LiveEmotePanel>
             : _errorWidget(),
       Error(:final errMsg) => _errorWidget(errMsg),
     };
+  }
+
+  Widget _emoteImage(Emoticon emote, double width, double height, bool inline) {
+    final image = Padding(
+      padding: const EdgeInsets.all(6),
+      child: NetworkImgLayer(
+        fit: BoxFit.contain,
+        src: emote.url,
+        width: width,
+        height: height,
+        type: ImageType.emote,
+        quality: inline ? 1 : 80,
+      ),
+    );
+    if (!emote.locked) return image;
+    // 锁定提示独立叠加，让图片继续使用用户设置的亮度。
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        image,
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.black45,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Center(
+            child: Icon(
+              Icons.lock_outline,
+              size: 16,
+              color: Colors.white,
+              semanticLabel: emote.unlockHint,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _errorWidget([String? errMsg]) => Center(

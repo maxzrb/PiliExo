@@ -63,6 +63,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
   final ListController _listController = ListController();
 
   late final cidSet = widget.cidSet;
+  bool _audioOnly = false;
   VideoQuality _quality = VideoQuality.fromCode(Pref.defaultVideoQa);
   AudioQuality _audioQuality = AudioQuality.fromCode(Pref.defaultAudioQa);
 
@@ -119,24 +120,25 @@ class _DownloadPanelState extends State<DownloadPanel> {
               spacing: 12,
               runSpacing: 4,
               children: [
-                Builder(
-                  builder: (context) => PopupMenuButton<VideoQuality>(
-                    initialValue: _quality,
-                    onSelected: (value) {
-                      _quality = value;
-                      (context as Element).markNeedsBuild();
-                    },
-                    itemBuilder: (context) => VideoQuality.values
-                        .map(
-                          (e) => PopupMenuItem(
-                            value: e,
-                            child: Text(e.desc),
-                          ),
-                        )
-                        .toList(),
-                    child: _buildPopupMenuChild('画质', _quality.desc),
+                if (!_audioOnly)
+                  Builder(
+                    builder: (context) => PopupMenuButton<VideoQuality>(
+                      initialValue: _quality,
+                      onSelected: (value) {
+                        _quality = value;
+                        (context as Element).markNeedsBuild();
+                      },
+                      itemBuilder: (context) => VideoQuality.values
+                          .map(
+                            (e) => PopupMenuItem(
+                              value: e,
+                              child: Text(e.desc),
+                            ),
+                          )
+                          .toList(),
+                      child: _buildPopupMenuChild('画质', _quality.desc),
+                    ),
                   ),
-                ),
                 Builder(
                   builder: (context) => PopupMenuButton<AudioQuality>(
                     initialValue: _audioQuality,
@@ -158,25 +160,33 @@ class _DownloadPanelState extends State<DownloadPanel> {
               ],
             ),
           ),
-          Builder(
-            builder: (context) => iconButton(
-              size: 34,
-              iconSize: 20,
-              tooltip: '缓存字幕/分段',
-              onPressed: () {
-                _downloadService.toggleCachePlayInfo();
-                (context as Element).markNeedsBuild();
-              },
-              icon: Icon(
-                _downloadService.cachePlayInfo
-                    ? Icons.subtitles_outlined
-                    : Icons.subtitles_off_outlined,
-                color: _downloadService.cachePlayInfo
-                    ? colorScheme.onSurfaceVariant
-                    : colorScheme.outline,
+          FilterChip(
+            label: const Text('仅音频'),
+            tooltip: '只缓存独立音轨',
+            selected: _audioOnly,
+            visualDensity: VisualDensity.compact,
+            onSelected: (value) => setState(() => _audioOnly = value),
+          ),
+          if (!_audioOnly)
+            Builder(
+              builder: (context) => iconButton(
+                size: 34,
+                iconSize: 20,
+                tooltip: '缓存字幕/分段',
+                onPressed: () {
+                  _downloadService.toggleCachePlayInfo();
+                  (context as Element).markNeedsBuild();
+                },
+                icon: Icon(
+                  _downloadService.cachePlayInfo
+                      ? Icons.subtitles_outlined
+                      : Icons.subtitles_off_outlined,
+                  color: _downloadService.cachePlayInfo
+                      ? colorScheme.onSurfaceVariant
+                      : colorScheme.outline,
+                ),
               ),
             ),
-          ),
           if (PlatformUtils.isMobile)
             StreamBuilder(
               stream: Connectivity().onConnectivityChanged,
@@ -253,7 +263,8 @@ class _DownloadPanelState extends State<DownloadPanel> {
                 itemBuilder: (context, index) {
                   final episode = episodes[index];
                   final hasParts =
-                      episode is ugc.EpisodeItem && episode.pages!.length > 1;
+                      episode is ugc.EpisodeItem &&
+                      (episode.pages?.length ?? 0) > 1;
                   Widget child = _buildItem(
                     index: index,
                     hasParts: hasParts,
@@ -278,11 +289,15 @@ class _DownloadPanelState extends State<DownloadPanel> {
                             ugcIntroController: widget.ugcIntroController!,
                             bvid: episode.bvid ?? IdUtils.av2bv(episode.aid!),
                             cidSet: cidSet,
-                            onDownload: (part) => _onDownload(
-                              indexInSeason: index,
-                              episode: part,
-                              parent: episode,
-                            ),
+                            onDownload: (part) {
+                              final added = _onDownload(
+                                indexInSeason: index,
+                                episode: part,
+                                parent: episode,
+                              );
+                              if (added) setState(() {});
+                              return added;
+                            },
                           ),
                         ),
                       ],
@@ -298,49 +313,89 @@ class _DownloadPanelState extends State<DownloadPanel> {
     );
   }
 
+  Iterable<Part> _missingParts(ugc.EpisodeItem episode) sync* {
+    final seen = <int>{};
+    for (final part in episode.pages!) {
+      final cid = part.cid;
+      if (cid != null && seen.add(cid) && !cidSet.contains(cid)) yield part;
+    }
+  }
+
+  void _confirmParts(int index, ugc.EpisodeItem episode) {
+    final count = _missingParts(episode).length;
+    if (count == 0) {
+      SmartDialog.showToast('全部分P已缓存或已加入队列');
+      return;
+    }
+    final kind = _audioOnly ? '音频' : '视频';
+    showConfirmDialog(
+      context: context,
+      title: Text('缓存剩余分P的$kind'),
+      content: Text('将「${episode.title}」中未缓存的 $count 个分P加入队列。已缓存和排队中的分P会跳过。'),
+      onConfirm: () {
+        if (!mounted) return;
+        if (_onDownload(
+          indexInSeason: index,
+          episode: episode,
+          isDownloadAll: true,
+        )) {
+          setState(() {});
+        }
+      },
+    );
+  }
+
   @pragma('vm:notify-debugger-on-exception')
   bool _onDownload({
     required int indexInSeason,
     required ugc.BaseEpisodeItem episode,
-    bool isFromList = false,
     bool isDownloadAll = false,
     ugc.EpisodeItem? parent,
   }) {
     if (episode is ugc.EpisodeItem) {
-      final pages = episode.pages!;
+      final pages = episode.pages;
+      if (pages == null || pages.isEmpty) return false;
       if (pages.length > 1) {
-        if (isFromList && kDebugMode) {
-          SmartDialog.showToast('hasParts');
-        }
-        if (isDownloadAll) {
-          for (int i = 0; i < pages.length; i++) {
-            _onDownload(
-              indexInSeason: indexInSeason,
-              episode: pages[i],
-              parent: episode,
-              isDownloadAll: true,
-            );
+        if (!isDownloadAll) return false;
+        var added = false;
+        for (final part in _missingParts(episode)) {
+          if (_onDownload(
+            indexInSeason: indexInSeason,
+            episode: part,
+            parent: episode,
+            isDownloadAll: true,
+          )) {
+            added = true;
           }
-          return true;
         }
-        return false;
+        return added;
       }
+      return _onDownload(
+        indexInSeason: indexInSeason,
+        episode: pages.first,
+        parent: episode,
+        isDownloadAll: isDownloadAll,
+      );
     }
 
     final cid = episode.cid;
     if (cid == null) {
-      SmartDialog.showToast('null cid');
+      if (!isDownloadAll) SmartDialog.showToast('该分P缺少缓存信息');
       return false;
     }
 
-    if (cidSet.contains(cid)) {
+    if (cidSet.contains(cid) || _downloadService.containsCid(cid)) {
       // 批量缓存只添加缺失的条目，不改变正在下载或已暂停的任务。
       if (!isDownloadAll) {
         final task = _downloadService.waitDownloadQueue.firstWhereOrNull(
           (entry) => entry.cid == cid,
         );
-        if (task != null) {
+        if (task != null && task.audioOnly == _audioOnly) {
           _downloadService.toggleDownload(task);
+        } else if (task != null) {
+          SmartDialog.showToast('该分P已有其他类型的缓存任务');
+        } else {
+          SmartDialog.showToast('该分P已缓存');
         }
       }
       return false;
@@ -355,16 +410,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
             videoArc: parent,
             videoQuality: _quality,
             audioQuality: _audioQuality,
-            seasonInfo: widget.videoDetail?.seasonInfo(indexInSeason),
-          );
-          break;
-        case ugc.EpisodeItem episode:
-          _downloadService.downloadVideo(
-            page: episode.pages!.first,
-            videoDetail: null,
-            videoArc: episode,
-            videoQuality: _quality,
-            audioQuality: _audioQuality,
+            audioOnly: _audioOnly,
             seasonInfo: widget.videoDetail?.seasonInfo(indexInSeason),
           );
           break;
@@ -375,6 +421,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
             episode: episode,
             quality: _quality,
             audioQuality: _audioQuality,
+            audioOnly: _audioOnly,
           );
           break;
       }
@@ -456,10 +503,13 @@ class _DownloadPanelState extends State<DownloadPanel> {
               type: MaterialType.transparency,
               child: InkWell(
                 onTap: () {
+                  if (hasParts && episode is ugc.EpisodeItem) {
+                    _confirmParts(index, episode);
+                    return;
+                  }
                   if (_onDownload(
                     indexInSeason: index,
                     episode: episode,
-                    isFromList: true,
                   )) {
                     (context as Element).markNeedsBuild();
                   }
@@ -566,7 +616,20 @@ class _DownloadPanelState extends State<DownloadPanel> {
                                 ),
                               ],
                             ),
-                            if (!hasParts && cidSet.contains(cid))
+                            if (hasParts &&
+                                episode is ugc.EpisodeItem &&
+                                _missingParts(episode).isNotEmpty)
+                              Positioned(
+                                bottom: 0,
+                                right: 0,
+                                child: Icon(
+                                  Icons.download_outlined,
+                                  semanticLabel: '缓存剩余分P',
+                                  size: 18,
+                                  color: colorScheme.outline,
+                                ),
+                              )
+                            else if (hasParts || cidSet.contains(cid))
                               Positioned(
                                 bottom: 0,
                                 right: 0,
@@ -599,11 +662,11 @@ class _DownloadPanelState extends State<DownloadPanel> {
         child: Row(
           children: [
             _buildBottomBtn(
-              text: '缓存全部',
+              text: _audioOnly ? '缓存全部音频' : '缓存全部',
               onTap: () {
                 showConfirmDialog(
                   context: context,
-                  title: const Text('确定缓存全部？'),
+                  title: Text(_audioOnly ? '确定只缓存全部音频？' : '确定缓存全部？'),
                   onConfirm: () {
                     for (int i = 0; i < widget.episodes.length; i++) {
                       _onDownload(

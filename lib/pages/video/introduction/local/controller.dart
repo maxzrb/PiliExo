@@ -65,7 +65,7 @@ class LocalIntroController extends CommonIntroController {
     for (final seaon in controller.seasons) {
       for (final page in seaon.pages) {
         final items = page.entries..sort(downloadEntrySort);
-        final completed = items.where((e) => e.isCompleted);
+        final completed = items.where((e) => e.isCompleted && !e.audioOnly);
         list.addAllIf(completed.isNotEmpty, completed);
         if (completed.length == 1) {
           aidSet.add(page.pageId);

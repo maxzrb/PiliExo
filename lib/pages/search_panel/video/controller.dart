@@ -8,7 +8,6 @@ import 'package:PiliPlus/pages/search_panel/controller.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -84,6 +83,34 @@ class SearchVideoController
   bool customPubBeginDate = false;
   bool customPubEndDate = false;
 
+  static final _firstDate = DateTime(2009, 6, 26);
+
+  void selectPublicationDate(DateTime date, {required bool isFirst}) {
+    if (isFirst) {
+      customPubBeginDate = true;
+      pubBeginDate = date;
+    } else {
+      customPubEndDate = true;
+      pubEndDate = date;
+      if (!customPubBeginDate || date.isBefore(pubBeginDate)) {
+        customPubBeginDate = false;
+        pubBeginDate = _firstDate;
+      }
+    }
+    pubTimeType = null;
+    pubBegin = DateUtils.dateOnly(pubBeginDate).millisecondsSinceEpoch ~/ 1000;
+    pubEnd =
+        DateTime(
+          pubEndDate.year,
+          pubEndDate.month,
+          pubEndDate.day,
+          23,
+          59,
+          59,
+        ).millisecondsSinceEpoch ~/
+        1000;
+  }
+
   void onShowFilterDialog(BuildContext context) {
     showModalBottomSheet(
       context: context,
@@ -106,40 +133,14 @@ class SearchVideoController
                 showDatePicker(
                   context: context,
                   initialDate: isFirst ? pubBeginDate : pubEndDate,
-                  firstDate: isFirst ? DateTime(2009, 6, 26) : pubBeginDate,
+                  firstDate: _firstDate,
                   lastDate: isFirst ? pubEndDate : DateTime.now(),
                 ).then((selectedDate) {
-                  if (selectedDate != null) {
-                    if (isFirst) {
-                      customPubBeginDate = true;
-                      pubBeginDate = selectedDate;
-                    } else {
-                      customPubEndDate = true;
-                      pubEndDate = selectedDate;
-                    }
-                    pubTimeType = null;
-                    SmartDialog.dismiss();
-                    pubBegin =
-                        DateTime(
-                          pubBeginDate.year,
-                          pubBeginDate.month,
-                          pubBeginDate.day,
-                          0,
-                          0,
-                          0,
-                        ).millisecondsSinceEpoch ~/
-                        1000;
-                    pubEnd =
-                        DateTime(
-                          pubEndDate.year,
-                          pubEndDate.month,
-                          pubEndDate.day,
-                          23,
-                          59,
-                          59,
-                        ).millisecondsSinceEpoch ~/
-                        1000;
-                    setState(() {});
+                  if (selectedDate != null && context.mounted) {
+                    setState(
+                      () =>
+                          selectPublicationDate(selectedDate, isFirst: isFirst),
+                    );
                     onSortSearch(getBack: false);
                   }
                 });

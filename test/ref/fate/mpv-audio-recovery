@@ -1,0 +1,24 @@
+dead-object 12:ao-reload
+dead-local 10:ao-reload
+dead-during-pause 10:ao-reload
+dead-again 10:ao-reload 13:ao-reload
+other-output -
+same-url-changed 15:open
+reload-file -
+embedded -
+audio-ahead -
+underrun -
+early-eof 55:open subtitle
+stalled-pts 15:open subtitle
+startup -
+transient -
+both-stopped -
+muted -
+switch-track -
+source-changed -
+seeking -
+buffering -
+local -
+tail -
+completed -
+recovered 15:open subtitle 21:open subtitle

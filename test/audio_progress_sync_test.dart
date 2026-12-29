@@ -14,6 +14,7 @@ import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/pages/audio/controller.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
@@ -33,6 +34,11 @@ class _FakePlayer extends Fake implements NativePlayer {
   final opening = Completer<void>();
   Completer<void>? holdOpen;
   int disposeCount = 0;
+  Completer<void>? holdSeek;
+  @override
+  bool get disposed => disposeCount > 0;
+  @override
+  String getProperty(String property) => property == 'time-pos' ? '10' : '';
 
   @override
   void setMediaHeader({
@@ -90,6 +96,7 @@ class _FakePlayer extends Fake implements NativePlayer {
   @override
   Future<void> seek(Duration position, {bool synchronized = true}) async {
     seeks.add(position);
+    await holdSeek?.future;
     state.position = position;
   }
 
@@ -227,6 +234,49 @@ void main() {
     return audio;
   }
 
+  test('片尾双击只触发一次回到开头和播放', () async {
+    final output = _FakePlayer()..opened.add('video');
+    output.state
+      ..duration = const Duration(seconds: 10)
+      ..completed = true;
+    final controller = PlPlayerController.forTesting(output)
+      ..dataSource = NetworkSource(
+        videoSource: 'https://example.org/video',
+        audioSource: null,
+      );
+    addTearDown(() {
+      controller.playerStatus.value = .paused;
+      controller.dispose();
+    });
+    await controller.onDoubleTapCenter();
+    expect(output.seeks, [Duration.zero]);
+    expect(output.played, ['video']);
+  });
+
+  test('片尾双击等待 seek 时退出，不重新启动已释放的播放器', () async {
+    final output = _FakePlayer()..holdSeek = Completer<void>();
+    output.state
+      ..duration = const Duration(seconds: 10)
+      ..completed = true;
+    final controller = PlPlayerController.forTesting(output)
+      ..dataSource = NetworkSource(
+        videoSource: 'https://example.org/video',
+        audioSource: null,
+      );
+    expect(controller.hasPlaybackBackend, isTrue);
+    final tap = controller.onDoubleTapCenter();
+    expect(output.seeks, [Duration.zero]);
+    controller.playerStatus.value = .paused;
+    controller.dispose();
+    output.holdSeek!.complete();
+    await tap;
+    expect(controller.hasPlaybackBackend, isFalse);
+    expect(controller.isCompleted, isFalse);
+    await controller.onDoubleTapCenter();
+    expect(output.played, isEmpty);
+    expect(output.seeks, [Duration.zero]);
+  });
+
   test('在线选集逆序返回只打开最后一项，DASH 尊重音频 CDN 开关', () async {
     final results = <Object>[];
     for (final disabled in input['disableAudioCDN']) {
@@ -270,6 +320,39 @@ void main() {
     audio.reply(input['parts'][0], input['oldUrl']);
     await first;
     expect(player.opened, [input['url']]);
+    audio.onClose();
+  });
+
+  test('离线播放列表混合纯音频和旧视频，按实际音轨路径切换', () async {
+    final audio = makeAudio(offline: true);
+    final player = _FakePlayer();
+    audio.offlinePlaylist![0] = BiliDownloadEntryInfo(
+      mediaType: 2,
+      audioOnly: true,
+      hasDashAudio: true,
+      typeTag: 'audio-30280',
+      audioQuality: 30280,
+      isCompleted: true,
+      totalBytes: 12,
+      downloadedBytes: 12,
+      title: '音频',
+      cover: '',
+      preferedVideoQuality: 80,
+      guessedTotalBytes: 0,
+      totalTimeMilli: 8000,
+      danmakuCount: 0,
+      avid: 1,
+      bvid: 'BV12gYjzxEix',
+      pageData: PageInfo(cid: 1, page: 1, hasAlias: false, tid: 1),
+    )..entryDirPath = 'tmp/cache-1';
+    audio.created.complete(player);
+    await audio.playIndex(0);
+    await audio.playIndex(1);
+    expect(
+      player.played.first.replaceAll(Platform.pathSeparator, '/'),
+      endsWith('audio-30280/audio.m4s'),
+    );
+    expect(player.played.last, endsWith('0.mp4'));
     audio.onClose();
   });
 

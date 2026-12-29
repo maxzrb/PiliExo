@@ -25,6 +25,7 @@ import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
 import 'package:PiliPlus/plugin/pl_player/models/ambient_frame.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/backends/media3_hdr.dart';
+import 'package:PiliPlus/plugin/pl_player/backends/mpv_audio_stream.dart';
 import 'package:PiliPlus/plugin/pl_player/backends/mpv_hdr.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/double_tap_type.dart';
@@ -41,6 +42,7 @@ import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/decoder_operating_rate.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/bluetooth_latency_service.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_audio_options.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/mpv_audio_recovery.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_frame_drop_policy.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_long_press_pacing.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_rate_recovery.dart';
@@ -150,6 +152,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   num? _media3MediaBitrateBitsPerSecond;
   MpvMediaBitrateSampler? _mpvMediaBitrateSampler;
   MpvRuntimeObserver? _mpvRuntimeObserver;
+  bool _audioProtocolInstalled = false;
+  MpvAudioStream? _audioStream;
+  MpvAudioStream? _pendingAudioStream;
   final _rateRecovery = MpvRateRecovery();
   Timer? _paceTimer;
   MpvLongPressPacing? _pacing;
@@ -218,6 +223,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool get playWhenReady => _playWhenReady;
 
   bool get isMedia3Hdr => _hdrMedia3Controller != null;
+  bool get hasPlaybackBackend =>
+      _playerCount > 0 &&
+      (_hdrMedia3Controller?.isReady ??
+          (_videoPlayerController?.disposed == false));
+
+  bool _canResumeAfterSeek(int generation, Object? backend) =>
+      !_processing &&
+      !_routeExitPending &&
+      hasPlaybackBackend &&
+      generation == _sourceGeneration &&
+      identical(backend, _hdrMedia3Controller ?? _videoPlayerController);
+
   bool get supportsVideoShaders =>
       !isMedia3Hdr && !(_mpvHdrController?.directOutput ?? false);
 
@@ -298,6 +315,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _stopBandwidthRefresh() {
+    _mpvRuntimeObserver?.audioRecovery?.interrupt();
     _bandwidthRefreshTimer?.cancel();
     _bandwidthRefreshTimer = null;
   }
@@ -305,6 +323,22 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void _refreshBandwidthEstimate() {
     if (_bandwidthRefreshTimer == null) return;
     _mpvRuntimeObserver?.poll();
+    final recovery = _mpvRuntimeObserver?.audioRecovery;
+    // 长按倍速时尤其要按实际速率计算余量。暂停、定位和换轨时的时钟不能沿用。
+    if (_audioStream != null &&
+        _playWhenReady &&
+        isPlaying &&
+        !_processing &&
+        !_routeExitPending &&
+        !isSeeking.value &&
+        _bufferingSeekTarget.value == null &&
+        recovery != null &&
+        !recovery.seeking &&
+        !recovery.switchingTrack &&
+        recovery.audioPts != null) {
+      _audioStream?.updateClock(recovery.audioPts!, currentRate);
+    }
+    _checkAudioRecovery();
     _checkRateRecovery();
     _playbackTelemetry = _playbackTelemetry.copyWith(
       bandwidthEstimate: insight.formatBitrate(
@@ -312,6 +346,50 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ),
     );
     _insights.publish(finishInterval: true);
+  }
+
+  void _checkAudioRecovery() {
+    final recovery = _mpvRuntimeObserver?.audioRecovery;
+    if (recovery == null) return;
+    final player = _videoPlayerController;
+    if (player == null ||
+        player.disposed ||
+        _processing ||
+        _routeExitPending ||
+        !_playWhenReady ||
+        isLive ||
+        onlyPlayAudio.value ||
+        isSeeking.value ||
+        _bufferingSeekTarget.value != null ||
+        _playbackResume?.hasUserTarget == true ||
+        _rateCoordinator.isTemporary ||
+        _rateRecovery.pending) {
+      recovery.interrupt();
+      return;
+    }
+    final source = dataSource;
+    final action = recovery.check(
+      player,
+      // 原生流会按字节续传。此时只处理音频设备异常，不能打断视频去重开同一地址。
+      externalAudio: _audioStream == null && source is NetworkSource
+          ? source.audioSource
+          : null,
+      onReopened: () {
+        // open 清空外挂字幕。只让原页面恢复当前选中的字幕。
+        if (!_routeExitPending &&
+            identical(recovery, _mpvRuntimeObserver?.audioRecovery) &&
+            identical(source, dataSource)) {
+          _onInitCallback?.call();
+        }
+      },
+    );
+    if (action != null) {
+      unawaited(
+        action.catchError((Object error, StackTrace stack) {
+          Utils.reportError('恢复点播音频失败：${error.runtimeType}', stack);
+        }),
+      );
+    }
   }
 
   void _checkRateRecovery() {
@@ -1170,6 +1248,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   bool _processing = false;
+  int _sourceGeneration = 0;
   bool _previousContextWasLive = false;
   bool get processing => _processing;
 
@@ -1208,6 +1287,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool autoFullScreenFlag = false,
   }) async {
     if (liveRequest?.isCurrent == false) return;
+    _sourceGeneration++;
     videoOutputHidden.value = false;
     _startupAudioPending = false;
     _cancelLiveVideoStartup();
@@ -1297,6 +1377,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (_playerCount == 0) {
         return;
       }
+      _closeAudioStreams();
       // 配置Player 音轨、字幕等等
       await _createVideoController(dataSource, seekTo, volume, liveRequest);
       if (liveRequest?.isCurrent == false) return;
@@ -1446,10 +1527,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     // >100% 的音量走 af 增益+限幅，避免直接放大 mpv volume 导致削波
     liveStartupTrace('player.volume.begin');
+    final registration = Platform.isAndroid
+        ? MpvAudioStream.install(player.handle)
+        : null;
     await setVolumeCapped(
       player,
       _effectivePlayerVolume,
     );
+    _audioProtocolInstalled = await registration ?? false;
     liveStartupTrace('player.volume.reply');
 
     assert(videoController == null);
@@ -1558,6 +1643,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       SmartDialog.showToast('mpv HDR 输出不可用，已切换 ExoPlayer');
       await setDataSource(
         HdrNetworkSource(
+          mpvAudio: source.mpvAudio,
           qualityCode: source.qualityCode,
           video: source.video,
           audio: source.audio,
@@ -1656,6 +1742,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     );
     videoOutputReady.value = true;
     updateSubtitleStyle();
+  }
+
+  Future<MpvAudioStream?> _prepareAudioStream(MpvAudioSource? source) async {
+    if (!_audioProtocolInstalled || source == null) return null;
+    return MpvAudioStream.prepare(source);
+  }
+
+  void _closeAudioStreams() {
+    _audioStream?.close();
+    _audioStream = null;
+    _pendingAudioStream?.close();
+    _pendingAudioStream = null;
   }
 
   // 配置播放器
@@ -1782,7 +1880,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         video = audio;
       } else if (Platform.isAndroid && !isLive && dataSource is NetworkSource) {
         // 独立读取在线分轨音频，避免视频积压触顶时音频被判读完。
-        extras['audio-files-append'] = '%${utf8.encode(audio).length}%$audio';
+        final stream = await _prepareAudioStream(dataSource.mpvAudio);
+        if (_playerCount == 0 ||
+            !identical(this.dataSource, dataSource) ||
+            !identical(_videoPlayerController, player)) {
+          stream?.close();
+          return;
+        }
+        _audioStream = stream;
+        extras['audio-files-append'] = MpvAudioRecovery.externalFile(
+          stream?.uri ?? audio,
+        );
         extras['demuxer-lavf-piliexo-refresh-mov-index'] = 'yes';
       } else {
         // dely_open need provide length
@@ -1872,7 +1980,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     if (Platform.isAndroid) {
       _mpvRuntimeObserver?.dispose();
-      _mpvRuntimeObserver = MpvRuntimeObserver.create(player);
+      _mpvRuntimeObserver = MpvRuntimeObserver.create(
+        player,
+        monitorAudio: !isLive && !onlyPlayAudio.value,
+      );
     }
     videoOutputReady.value = true;
     _notifyPlaybackInsight();
@@ -1881,6 +1992,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// 保留当前视频链，在选中目标音轨前先打开独立的音频 DASH 资源。
   Future<AudioTrackSwitchResult> switchPlaybackAudioTrack(
     HdrTrackSource track, {
+    MpvAudioSource? mpvAudio,
     required bool Function() canApply,
   }) async {
     if (!Platform.isAndroid ||
@@ -1898,7 +2010,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             !identical(dataSource, source)) {
           return AudioTrackSwitchResult.failed;
         }
-        dataSource = source.withAudioTrack(track);
+        dataSource = source.withAudioTrack(track, mpvAudio: mpvAudio);
         _media3AudioBitrateBitsPerSecond = _validBitrate(track.bitrate);
         final audioBitrate = insight.formatBitrate(track.bitrate);
         if (audioBitrate.isNotEmpty) {
@@ -1928,47 +2040,73 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         identical(dataSource, source) &&
         _playerCount != 0;
 
-    const title = 'PiliExo 配音';
-    await player.command(['audio-add', track.urls.first, 'auto', title]);
-    if (!samePlayback()) return AudioTrackSwitchResult.failed;
+    final recovery = _mpvRuntimeObserver?.audioRecovery;
+    recovery?.switchingTrack = true;
+    recovery?.interrupt();
+    MpvAudioStream? next;
+    try {
+      next = await _prepareAudioStream(mpvAudio);
+      if (!samePlayback() || !canApply()) return AudioTrackSwitchResult.failed;
+      _pendingAudioStream = next;
+      const title = 'PiliExo 配音';
+      await player.command([
+        'audio-add',
+        next?.uri ?? track.urls.first,
+        'auto',
+        title,
+      ]);
+      if (!samePlayback()) return AudioTrackSwitchResult.failed;
 
-    // media-kit 的命令错误走事件流，需确认轨道实际已挂入。
-    final count = int.tryParse(player.getProperty('track-list/count')) ?? 0;
-    String? targetId;
-    for (var index = count - 1; index >= 0; index--) {
-      final prefix = 'track-list/$index';
-      final id = player.getProperty('$prefix/id');
-      if (id != previousId &&
-          player.getProperty('$prefix/type') == 'audio' &&
-          player.getProperty('$prefix/title') == title) {
-        targetId = id;
-        break;
-      }
-    }
-    if (targetId == null) return AudioTrackSwitchResult.failed;
-    if (canApply()) {
-      await player.command(['set', 'aid', targetId]);
-      final wait = Stopwatch()..start();
-      while (samePlayback() && canApply()) {
-        if (player.getProperty('current-tracks/audio/id') == targetId &&
-            double.tryParse(player.getProperty('audio-pts'))?.isFinite ==
-                true) {
-          dataSource = source.withAudioTrack(track);
-          _notifyPlaybackInsight();
-          await player.command(['audio-remove', previousId]);
-          return AudioTrackSwitchResult.switched;
+      // media-kit 的命令错误走事件流，需确认轨道实际已挂入。
+      final count = int.tryParse(player.getProperty('track-list/count')) ?? 0;
+      String? targetId;
+      for (var index = count - 1; index >= 0; index--) {
+        final prefix = 'track-list/$index';
+        final id = player.getProperty('$prefix/id');
+        if (id != previousId &&
+            player.getProperty('$prefix/type') == 'audio' &&
+            player.getProperty('$prefix/title') == title) {
+          targetId = id;
+          break;
         }
-        if (wait.elapsed >= const Duration(seconds: 3)) break;
-        await Future<void>.delayed(const Duration(milliseconds: 50));
       }
-    }
-    if (samePlayback()) {
-      if (player.getProperty('current-tracks/audio/id') != previousId) {
-        await player.command(['set', 'aid', previousId]);
+      if (targetId == null) return AudioTrackSwitchResult.failed;
+      if (canApply()) {
+        await player.command(['set', 'aid', targetId]);
+        final wait = Stopwatch()..start();
+        while (samePlayback() && canApply()) {
+          if (player.getProperty('current-tracks/audio/id') == targetId &&
+              double.tryParse(player.getProperty('audio-pts'))?.isFinite ==
+                  true) {
+            dataSource = source.withAudioTrack(track, mpvAudio: mpvAudio);
+            final old = _audioStream;
+            _audioStream = next;
+            _pendingAudioStream = null;
+            next = null;
+            _notifyPlaybackInsight();
+            try {
+              await player.command(['audio-remove', previousId]);
+            } finally {
+              old?.close();
+            }
+            return AudioTrackSwitchResult.switched;
+          }
+          if (wait.elapsed >= const Duration(seconds: 3)) break;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
       }
-      if (samePlayback()) await player.command(['audio-remove', targetId]);
+      if (samePlayback()) {
+        if (player.getProperty('current-tracks/audio/id') != previousId) {
+          await player.command(['set', 'aid', previousId]);
+        }
+        if (samePlayback()) await player.command(['audio-remove', targetId]);
+      }
+      return AudioTrackSwitchResult.failed;
+    } finally {
+      if (identical(_pendingAudioStream, next)) _pendingAudioStream = null;
+      next?.close();
+      recovery?.switchingTrack = false;
     }
-    return AudioTrackSwitchResult.failed;
   }
 
   /// 暂停热切换时，纹理调整尺寸后的新输出需要重新绘制当前位置。
@@ -2016,9 +2154,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (processing) return null;
         return setDataSource(dataSource, isLive: true, isVertical: isVertical);
       }
+      final media = ctr.current.last;
+      final audio = _audioStream?.uri;
       return ctr.open(
-        ctr.current.last.copyWith(
+        media.copyWith(
           start: _playbackResume?.pendingTarget ?? ctr.state.position,
+          extras: audio == null
+              ? null
+              : {
+                  ...?media.extras,
+                  'audio-files-append': MpvAudioRecovery.externalFile(audio),
+                },
         ),
         play: true,
       );
@@ -2761,6 +2907,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           hdrCompatibility: true,
           videoSource: hdrSource.videoSource,
           audioSource: hdrSource.audioSource,
+          mpvAudio: hdrSource.mpvAudio,
           videoBitrate: hdrSource.videoBitrate,
           audioBitrate: hdrSource.audioBitrate,
           videoFrameRate: hdrSource.videoFrameRate,
@@ -2819,7 +2966,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       stream.position.listen(_onPositionChanged),
       stream.duration.listen(_onDurationChanged),
       stream.buffer.listen(_onBufferChanged),
-      stream.audioParams.listen(_notifyPlaybackInsight),
+      stream.audioParams.listen((params) {
+        if (params.sampleRate != null &&
+            identical(player, _videoPlayerController)) {
+          onAudioReconfigured(player);
+        }
+        _notifyPlaybackInsight();
+      }),
       stream.videoParams.listen(_notifyPlaybackInsight),
       stream.track.listen(_notifyPlaybackInsight),
       stream.size.listen(_notifyPlaybackInsight),
@@ -2875,13 +3028,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             'controllerStream.error.listen',
             const Duration(milliseconds: 10000),
             () {
-              Future.delayed(const Duration(milliseconds: 3000), () {
-                // if (kDebugMode) {
-                //   debugPrint("isBuffering.value: ${isBuffering.value}");
-                // }
-                // if (kDebugMode) {
-                //   debugPrint("_buffered.value: ${_buffered.value}");
-                // }
+              final source = dataSource;
+              final media = player.current.lastOrNull;
+              Future.delayed(const Duration(seconds: 3), () {
+                // 分轨恢复可能已原位重开同一地址，旧错误不能再次打断新媒体。
+                if (!identical(player, _videoPlayerController) ||
+                    !identical(source, dataSource) ||
+                    !identical(media, player.current.lastOrNull) ||
+                    !_playWhenReady ||
+                    _routeExitPending) {
+                  return;
+                }
                 if (isBuffering.value && buffered.value == 0) {
                   SmartDialog.showToast(
                     '视频链接打开失败，重试中',
@@ -2912,6 +3069,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 移除事件监听
   void _removeListeners() {
+    _closeAudioStreams();
     if (HdrSwitchTrace.enabled) _stopHdrTrace();
     _stopBandwidthRefresh();
     _finishCompletedSeekRecovery();
@@ -3055,6 +3213,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   Future<void> _seekPlayer(Duration position) async {
+    final generation = _sourceGeneration;
+    _mpvRuntimeObserver?.audioRecovery?.interrupt();
     _rateRecovery.reset();
     if (!isLive) _bufferingSeekTarget.value = position;
     final traceOperation = HdrSwitchTrace.enabled && _hdrTraceObserver != null
@@ -3095,7 +3255,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       try {
         _insights.beginDropTransition();
         await hdr.seekTo(position);
-        if (resumeAfterCompletedSeek) {
+        if (resumeAfterCompletedSeek && _canResumeAfterSeek(generation, hdr)) {
           await play(hideControls: false);
         }
       } catch (e) {
@@ -3111,12 +3271,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     danmakuController?.clear();
     try {
       _insights.beginDropTransition();
-      await _videoPlayerController?.seek(position);
+      final player = _videoPlayerController;
+      await player?.seek(position);
       if (traceOperation != null && traceOperation == _hdrTraceOperation) {
         _recordHdrTrace('seek.reply');
       }
       _updateIOSPip(position);
-      if (resumeAfterCompletedSeek) {
+      if (resumeAfterCompletedSeek && _canResumeAfterSeek(generation, player)) {
         await play(hideControls: false);
       }
     } catch (e) {
@@ -3539,11 +3700,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   bool get isCompleted =>
-      (_hdrMedia3Controller?.isCompleted ??
-          videoPlayerController?.state.completed ??
-          false) ||
-      (durationInMilliseconds > 0 &&
-          durationInMilliseconds - positionInMilliseconds <= 50);
+      hasPlaybackBackend &&
+      ((_hdrMedia3Controller?.isCompleted ??
+              videoPlayerController?.state.completed ??
+              false) ||
+          (durationInMilliseconds > 0 &&
+              durationInMilliseconds - positionInMilliseconds <= 50));
 
   void toggleDanmaku({bool showToast = false}) {
     final newVal = !enableShowDanmakuAdaptive.value;
@@ -3563,8 +3725,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   // 双击播放、暂停
   Future<void> onDoubleTapCenter() async {
+    if (_processing || _routeExitPending || !hasPlaybackBackend) return;
     if (!isLive && isCompleted) {
+      final generation = _sourceGeneration;
+      final backend = _hdrMedia3Controller ?? _videoPlayerController;
+      final wasReady = _playWhenReady;
       await seekTo(Duration.zero);
+      // 切集可能复用原播放器。片尾拖动策略已发起恢复时也无须再播放一次。
+      if (!_canResumeAfterSeek(generation, backend) ||
+          (!wasReady && _playWhenReady)) {
+        return;
+      }
       await play(hideControls: false);
     } else if (isPlaying) {
       await pause();

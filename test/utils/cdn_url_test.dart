@@ -1,8 +1,46 @@
 import 'package:PiliPlus/models/common/video/cdn_type.dart';
+import 'package:PiliPlus/models/video/play/url.dart';
+import 'package:PiliPlus/utils/default_settings.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../fixtures/upstream_20261229/samples.dart';
+
 void main() {
+  final urls = Map<String, String>.from(samples['cdn']['urls']);
+  final defaults = createDefaultSettingValues();
+  for (final (i, row) in (samples['cdn']['cases'] as List).indexed) {
+    test('分轨原址和镜像候选 $row', () {
+      VideoUtils.cdnService = CDNService.values.byName(
+        defaults['CDNService'] as String,
+      );
+      VideoUtils.disableAudioCDN =
+          row['mode'] == 'default' && defaults['disableAudioCDN'] as bool;
+      final original = (row['urls'] as List).map((id) => urls[id]!).toList();
+      final result = VideoUtils.getCdnUrls(original, isAudio: true);
+      expect(result.first, urls[expected['cdn'][i]]);
+      expect(result, containsAll(original));
+      expect(
+        result.toSet(),
+        everyElement(
+          isIn([
+            ...original,
+            if (original.contains(urls['valid'])) urls['mirror-valid'],
+          ]),
+        ),
+      );
+    });
+  }
+
+  test('自定义域名保留缺少签名参数的地址', () {
+    final url = urls['missing']!.replaceFirst(
+      'c.edge.mountaintoys.cn',
+      'upos-sz-mirrorcos.bilivideo.com',
+    );
+    VideoUtils.customCdnHost = 'mirror.example.org';
+    VideoUtils.cdnService = CDNService.ali;
+    expect(VideoUtils.getCdnUrls([url]), [url]);
+  });
   const cosov =
       'https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/01/video.m4s'
       '?os=cosovbv&upsig=cosov-signature';
@@ -33,6 +71,36 @@ void main() {
     VideoUtils.cdnService = CDNService.akamai;
     VideoUtils.customCdnHost = null;
     VideoUtils.disableAudioCDN = false;
+  });
+
+  test('重新取址不跨配音、资源、编码或音质', () {
+    VideoUtils.cdnService = CDNService.baseUrl;
+    VideoUtils.disableAudioCDN = true;
+    VideoUtils.customCdnHost = null;
+    AudioItem track(int id, String file, [String codec = 'aac']) =>
+        AudioItem.fromJson({
+          'id': id,
+          'codecs': codec,
+          'base_url': 'https://example.org/upgcxcode/$file.m4s?new=1',
+        });
+    final original = track(30280, 'a');
+    final fresh = track(30280, 'a')
+      ..baseUrl = 'https://cdn.example.org/upgcxcode/a.m4s?new=2';
+    final info = PlayUrlModel(
+      dash: Dash(
+        audio: [
+          track(30216, 'a'),
+          track(30280, 'b'),
+          track(30280, 'a', 'flac'),
+        ],
+      ),
+    )..curLanguage = 'en';
+    expect(VideoUtils.refreshedAudioUrls(info, original, 'en'), isEmpty);
+    info.dash!.audio!.add(fresh);
+    expect(VideoUtils.refreshedAudioUrls(info, original, ''), isEmpty);
+    expect(VideoUtils.refreshedAudioUrls(info, original, 'en'), [
+      fresh.baseUrl,
+    ]);
   });
 
   test('Akamai selects its signed backup without changing any bytes', () {

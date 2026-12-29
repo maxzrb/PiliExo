@@ -1,0 +1,167 @@
+{
+  "cdn": [
+    "edge",
+    "missing",
+    "valid",
+    "edge",
+    "valid",
+    "edge",
+    "missing",
+    "mirror-valid",
+    "mirror-valid",
+    "mirror-valid"
+  ],
+  "network": {
+    "requests": [
+      1,
+      1,
+      2
+    ],
+    "image": "https://example.org/b.jpg",
+    "wbi": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "live": {
+    "sizes": [
+      32,
+      null,
+      null,
+      null,
+      16
+    ],
+    "events": [
+      1,
+      2
+    ]
+  },
+  "segments": [
+    [
+      570
+    ],
+    [
+      2500,
+      3000
+    ],
+    [
+      10000
+    ],
+    [],
+    [
+      3200
+    ],
+    [
+      2500
+    ],
+    [
+      2500,
+      2500
+    ],
+    [
+      "prompt",
+      "prompt"
+    ]
+  ],
+  "subtitles": {
+    "mixed": [
+      0,
+      2,
+      2,
+      2
+    ],
+    "ai": [
+      0,
+      1,
+      0,
+      0
+    ],
+    "vtt": "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n字幕"
+  },
+  "boost": {
+    "volumes": [
+      70,
+      100,
+      100,
+      100,
+      100,
+      90
+    ],
+    "install": [
+      "af",
+      "add",
+      "@piliexoVol:alimiter=level_in=3.350:level_out=1:limit=1:level=0"
+    ],
+    "change": [
+      "af-command",
+      "piliexoVol",
+      "level_in",
+      "7.943",
+      "alimiter"
+    ],
+    "remove": [
+      "af",
+      "remove",
+      "@piliexoVol"
+    ]
+  },
+  "reply": {
+    "author": [
+      23,
+      "小明",
+      "avatar",
+      5,
+      1,
+      2,
+      -1,
+      1,
+      "pendant",
+      "card",
+      "001",
+      "No.",
+      "#000000",
+      "勋章",
+      2,
+      7,
+      8
+    ],
+    "translations": [
+      "原文",
+      "翻译",
+      "原文",
+      "原文"
+    ]
+  },
+  "cards": {
+    "columns": [
+      1,
+      2,
+      1,
+      1,
+      2
+    ],
+    "horizontal": [
+      false,
+      true,
+      false
+    ],
+    "taps": [
+      1,
+      2
+    ]
+  },
+  "hot": {
+    "paused": [
+      1,
+      2,
+      3
+    ],
+    "end": [
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "actions": {
+    "enabled": "372",
+    "comment": "评论"
+  }
+}

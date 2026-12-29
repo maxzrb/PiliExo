@@ -465,6 +465,7 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
   }
 
   Widget _buildBottom() {
+    if (!controller.showDynActionBar) return fabButton;
     final primary = colorScheme.primary;
     final outline = colorScheme.outline;
     final btnStyle = ButtonStyle(

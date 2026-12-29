@@ -3,8 +3,9 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:material_ui/material_ui.dart';
 
 class VideoCardHSkeleton extends StatelessWidget {
-  const VideoCardHSkeleton({super.key, this.skeleton = true});
+  const VideoCardHSkeleton({super.key, this.skeleton = true, this.coverSize});
 
+  final Size? coverSize;
   final bool skeleton;
 
   @override
@@ -20,7 +21,10 @@ class VideoCardHSkeleton extends StatelessWidget {
               color: color,
               borderRadius: Style.mdRadius,
             ),
-            child: const SizedBox(width: 160, height: 110),
+            child: SizedBox(
+              width: coverSize?.width ?? 160,
+              height: coverSize?.height ?? 110,
+            ),
           ),
           Expanded(
             child: Padding(
@@ -49,16 +53,10 @@ class VideoCardHSkeleton extends StatelessWidget {
                   Row(
                     spacing: 8,
                     children: [
-                      Container(
-                        color: color,
-                        width: 40,
-                        height: 13,
-                      ),
-                      Container(
-                        color: color,
-                        width: 40,
-                        height: 13,
-                      ),
+                      for (var i = 0; i < 2; i++)
+                        Flexible(
+                          child: Container(color: color, width: 40, height: 13),
+                        ),
                     ],
                   ),
                 ],

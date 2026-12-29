@@ -101,21 +101,22 @@ class DetailItem extends StatelessWidget {
                     Get.back();
                     showConfirmDialog(
                       context: context,
-                      title: const Text('确定删除该视频？'),
+                      title: Text(entry.audioOnly ? '确定删除该音频？' : '确定删除该视频？'),
                       onConfirm: onDelete,
                     );
                   },
                   child: const Text('删除'),
                 ),
-                DialogOption(
-                  onPressed: () => _onUpdate(
-                    () => downloadService.downloadDanmaku(
-                      entry: entry,
-                      isUpdate: true,
+                if (!entry.audioOnly)
+                  DialogOption(
+                    onPressed: () => _onUpdate(
+                      () => downloadService.downloadDanmaku(
+                        entry: entry,
+                        isUpdate: true,
+                      ),
                     ),
+                    child: const Text('更新弹幕'),
                   ),
-                  child: const Text('更新弹幕'),
-                ),
                 if (entry.segments != null)
                   DialogOption(
                     onPressed: () {
@@ -155,11 +156,13 @@ class DetailItem extends StatelessWidget {
                       child: const Text('更新音量均衡'),
                     ),
                   ],
-                  DialogOption(
-                    onPressed: () =>
-                        _onUpdate(() => downloadService.updatePlayInfo(entry)),
-                    child: const Text('更新字幕、分段信息'),
-                  ),
+                  if (!entry.audioOnly)
+                    DialogOption(
+                      onPressed: () => _onUpdate(
+                        () => downloadService.updatePlayInfo(entry),
+                      ),
+                      child: const Text('更新字幕、分段信息'),
+                    ),
                 ],
               ],
             ),
@@ -212,6 +215,10 @@ class DetailItem extends StatelessWidget {
             return;
           }
           if (entry.isCompleted) {
+            if (entry.audioOnly) {
+              entry.toAudioPage();
+              return;
+            }
             await PageUtils.toVideoPage(
               aid: entry.avid,
               cid: cid!,
@@ -402,6 +409,7 @@ class DetailItem extends StatelessWidget {
                                         statusMsg: status.message,
                                         progressStr:
                                             status == .downloading ||
+                                                status == .audioDownloading ||
                                                 status == .pause
                                             ? '${curDownload.downloadedBytes.formatSize}/${curDownload.totalBytes.formatSize}'
                                             : '',

@@ -339,6 +339,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   /// 未开启自动播放时触发播放
   Future<void>? handlePlay() {
+    if (videoDetailController.plPlayerController.processing) return null;
     if (!videoDetailController.isFileSource) {
       if (videoDetailController.isQuerying) {
         if (kDebugMode) debugPrint('handlePlay: querying');
@@ -359,7 +360,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     plPlayerController
       ..addStatusLister(playerListener)
       ..addPositionListener(positionListener);
-    if (plPlayerController.preInitPlayer) {
+    if (plPlayerController.preInitPlayer &&
+        plPlayerController.hasPlaybackBackend) {
       if (plPlayerController.autoEnterFullScreen) {
         plPlayerController.triggerFullScreen();
       }
@@ -929,7 +931,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   return;
                 }
               }
-              if (plPlayerController == null ||
+              if (videoDetailController.plPlayerController.processing) return;
+              if (plPlayerController?.hasPlaybackBackend != true ||
                   videoDetailController.playedTime == null) {
                 handlePlay();
               } else {

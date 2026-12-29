@@ -16,6 +16,8 @@ import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:media_kit/media_kit.dart';
 
+import '../fixtures/upstream_20261229/samples.dart';
+
 class _BlockConfig with BlockConfigMixin {
   @override
   bool get enablePgcSkip => false;
@@ -25,6 +27,15 @@ class _Playback extends GetxController with BlockMixin {
   final positions = StreamController<Duration>(sync: true);
   final volumeEvents = <bool>[];
   final seeks = <Duration>[];
+  @override
+  double blockPlaybackRate = 1;
+  @override
+  bool canAutoSkip = true;
+  @override
+  bool get offersManualBlockActions => true;
+  final prompts = <String>[];
+  @override
+  void onAddItem(Object item) => prompts.add('prompt');
   @override
   final blockConfig = _BlockConfig();
   @override
@@ -89,6 +100,69 @@ void main() {
       await Hive.close();
       await directory.delete(recursive: true);
     });
+  });
+
+  for (final (i, row) in (samples['segments'] as List).indexed) {
+    test('空降助手：${row['name']}', () async {
+      final mode = SkipType.values.byName(row['mode'] ?? 'alwaysSkip');
+      await GStorage.setting.putAll({
+        SettingBoxKey.blockLimit: 0.0,
+        SettingBoxKey.blockSettings: List.filled(
+          SegmentType.values.length,
+          mode.index,
+        ),
+      });
+      final playback = _Playback()
+        ..blockPlaybackRate = (row['rate'] as num? ?? 1).toDouble();
+      addTearDown(() async {
+        playback.resetBlock();
+        await playback.positions.close();
+        await GStorage.setting.delete(SettingBoxKey.blockSettings);
+        await GStorage.setting.put(SettingBoxKey.blockLimit, 1.0);
+      });
+      playback.handleSBData([
+        for (final span in row['spans']) _segment('skip', span[0], span[1]),
+      ]);
+      for (final tick in row['ticks']) {
+        playback.move(tick);
+      }
+      expect([
+        ...playback.seeks.map((s) => s.inMilliseconds),
+        ...playback.prompts,
+      ], expected['segments'][i]);
+    });
+  }
+
+  test('片头保留百毫秒内衔接容差，间隔达到百毫秒时停止', () {
+    final playback = _Playback();
+    addTearDown(() async {
+      playback.resetBlock();
+      await playback.positions.close();
+    });
+    playback.handleSBData([
+      _segment('skip', 2199, 3500),
+      _segment('skip', 0, 1000),
+      _segment('skip', 1099, 2099),
+    ]);
+    expect(playback.getFirstSegment()?.inMilliseconds, 2099);
+    expect(playback.getFirstSegment(), isNull);
+  });
+
+  test('用户拖出静音区立即恢复，目标处的自动跳过不抢进度', () {
+    final playback = _Playback();
+    addTearDown(() async {
+      playback.resetBlock();
+      await playback.positions.close();
+    });
+    playback
+      ..handleSBData([_segment('mute', 0, 1200), _segment('skip', 1400, 2900)])
+      ..move(900)
+      ..canAutoSkip = false
+      ..move(1420)
+      ..canAutoSkip = true
+      ..move(1440);
+    expect(playback.volumeEvents, [true, false]);
+    expect(playback.seeks, isEmpty);
   });
 
   test('静音片段不空降，重叠片段结束后才恢复声音', () {

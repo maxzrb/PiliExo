@@ -4,6 +4,7 @@ import 'package:media_kit/ffi/ffi.dart';
 import 'package:media_kit/generated/libmpv/bindings.dart' as mpv;
 import 'package:media_kit/media_kit.dart';
 
+import 'package:PiliPlus/plugin/pl_player/utils/mpv_audio_recovery.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/mpv_runtime_metrics.dart';
 
 /// 用独立客户端接收属性事件，不消费 media-kit 的事件队列。
@@ -11,7 +12,9 @@ import 'package:PiliPlus/plugin/pl_player/utils/mpv_runtime_metrics.dart';
 /// 复用播放期间已有的每秒采样，不增加计时器或同步属性查询。
 /// 必须在主播放器销毁前释放此客户端，否则它会阻止核心退出。
 class MpvRuntimeObserver {
-  MpvRuntimeObserver._(this._client, this._onTraceEvent);
+  MpvRuntimeObserver._(this._client, this._onTraceEvent, this.audioRecovery);
+
+  final MpvAudioRecovery? audioRecovery;
 
   Pointer<mpv.mpv_handle> _client;
   final void Function(String, Map<String, Object?>)? _onTraceEvent;
@@ -79,8 +82,16 @@ class MpvRuntimeObserver {
     ('current-tracks/audio/decoder-desc', mpv.mpv_format.MPV_FORMAT_STRING),
   ];
 
+  static const _audioProperties = <(String, int)>[
+    ('audio-pts', mpv.mpv_format.MPV_FORMAT_DOUBLE),
+    ('current-ao', mpv.mpv_format.MPV_FORMAT_STRING),
+    ('mute', mpv.mpv_format.MPV_FORMAT_FLAG),
+    ('seeking', mpv.mpv_format.MPV_FORMAT_FLAG),
+  ];
+
   static MpvRuntimeObserver? create(
     NativePlayer player, {
+    bool monitorAudio = false,
     void Function(String, Map<String, Object?>)? onTraceEvent,
   }) {
     final name = (onTraceEvent == null ? 'piliexo_insight' : 'piliexo_trace')
@@ -92,9 +103,15 @@ class MpvRuntimeObserver {
       malloc.free(name);
     }
     if (client == nullptr) return null;
-    final observer = MpvRuntimeObserver._(client, onTraceEvent);
-    if (onTraceEvent != null) {
-      final level = 'v'.toNativeUtf8();
+    final observer = MpvRuntimeObserver._(
+      client,
+      onTraceEvent,
+      monitorAudio ? MpvAudioRecovery() : null,
+    );
+    if (onTraceEvent != null || monitorAudio) {
+      // 设备失效只发 warn，主客户端的 error 流收不到。诊断客户端仅消费
+      // AudioTrack 的故障分类，不保存或转发原始日志和签名地址。
+      final level = (onTraceEvent != null ? 'v' : 'warn').toNativeUtf8();
       try {
         NativePlayer.mpv.mpv_request_log_messages(client, level);
       } finally {
@@ -102,7 +119,7 @@ class MpvRuntimeObserver {
       }
     }
     final properties = onTraceEvent == null
-        ? _insightProperties
+        ? [..._insightProperties, if (monitorAudio) ..._audioProperties]
         : _traceProperties;
     for (var index = 0; index < properties.length; index++) {
       final (property, format) = properties[index];
@@ -130,7 +147,8 @@ class MpvRuntimeObserver {
     if (_client == nullptr) return;
     // 属性变化会合并；限制单次排空数量，避免异常事件挤占界面线程。
     final limit = _onTraceEvent == null ? 32 : 256;
-    for (var index = 0; index < limit; index++) {
+    var index = 0;
+    for (; index < limit; index++) {
       final event = NativePlayer.mpv.mpv_wait_event(_client, 0).ref;
       if (event.event_id == mpv.mpv_event_id.MPV_EVENT_NONE) break;
       if (event.event_id == mpv.mpv_event_id.MPV_EVENT_SHUTDOWN) {
@@ -138,7 +156,21 @@ class MpvRuntimeObserver {
         break;
       }
       if (event.event_id != mpv.mpv_event_id.MPV_EVENT_PROPERTY_CHANGE) {
-        if (_onTraceEvent != null) _traceEvent(event);
+        if (_onTraceEvent != null) {
+          _traceEvent(event);
+        } else if (audioRecovery case final audio?) {
+          if (event.event_id == mpv.mpv_event_id.MPV_EVENT_START_FILE) {
+            audio.startFile();
+          } else if (event.event_id == mpv.mpv_event_id.MPV_EVENT_SEEK) {
+            audio.interrupt();
+          } else if (event.event_id == mpv.mpv_event_id.MPV_EVENT_LOG_MESSAGE &&
+              event.data != nullptr) {
+            final log = event.data.cast<mpv.mpv_event_log_message>().ref;
+            if (log.prefix.toDartString() == 'ao/audiotrack') {
+              audio.onOutputLog(log.text.toDartString());
+            }
+          }
+        }
         continue;
       }
       if (event.data == nullptr) continue;
@@ -159,13 +191,13 @@ class MpvRuntimeObserver {
       final string = stringPointer == nullptr
           ? null
           : stringPointer.toDartString();
+      final flag =
+          available && property.format == mpv.mpv_format.MPV_FORMAT_FLAG
+          ? property.data.cast<Int32>().value != 0
+          : null;
       if (_onTraceEvent != null) {
         final traceIndex = event.reply_userdata - 1;
         if (traceIndex < 0 || traceIndex >= _traceProperties.length) continue;
-        final flag =
-            available && property.format == mpv.mpv_format.MPV_FORMAT_FLAG
-            ? property.data.cast<Int32>().value != 0
-            : null;
         traceProperties[_traceProperties[traceIndex].$1] =
             integer ??
             (decimal?.isFinite == true ? decimal : null) ??
@@ -192,8 +224,18 @@ class MpvRuntimeObserver {
           metrics.videoDecoder = string;
         case 9:
           metrics.audioDecoder = string;
+        case 10:
+          audioRecovery?.audioPts = decimal?.isFinite == true ? decimal : null;
+        case 11:
+          audioRecovery?.output = string;
+        case 12:
+          audioRecovery?.muted = flag == true;
+        case 13:
+          audioRecovery?.seeking = flag == true;
       }
     }
+    // 日志积压时属性事件可能还在队列里，旧读数不能作为断流证据。
+    if (index == limit) audioRecovery?.interrupt();
     metrics.finishSample();
   }
 

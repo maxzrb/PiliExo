@@ -63,65 +63,93 @@ class _HotPageState extends State<HotPage>
     return refreshIndicator(
       key: controller.refreshKey,
       onRefresh: controller.onRefresh,
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        controller: controller.scrollController,
-        slivers: [
-          if (Pref.showHotRcmd)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const .only(left: 12, top: 12, right: 12),
-                child: Row(
-                  mainAxisAlignment: .spaceEvenly,
-                  children: [
-                    _buildEntranceItem(
-                      iconUrl: 'https://i0.hdslb.com/bfs/archive/a3f11218aaf4521b4967db2ae164ecd3052586b9.png',
-                      title: '排行榜',
-                      onTap: () {
-                        try {
-                          final homeController = Get.find<HomeController>();
-                          final index = homeController.tabs.indexOf(
-                            HomeTabType.rank,
-                          );
-                          if (index != -1) {
-                            homeController.tabController.animateTo(index);
-                          } else {
-                            AppPageRoute.push(
-                              SimpleScaffold(
-                                appBar: AppBar(title: const Text('排行榜')),
-                                body: const ViewSafeArea.horizontal(
-                                  child: RankPage(),
-                                ),
-                              ),
-                            );
-                          }
-                        } catch (_) {}
-                      },
-                    ),
-                    _buildEntranceItem(
-                      iconUrl: 'https://i0.hdslb.com/bfs/archive/552ebe8c4794aeef30ebd1568b59ad35f15e21ad.png',
-                      title: '每周必看',
-                      onTap: () => Get.toNamed('/popularSeries'),
-                    ),
-                    _buildEntranceItem(
-                      iconUrl: 'https://i0.hdslb.com/bfs/archive/3693ec9335b78ca57353ac0734f36a46f3d179a9.png',
-                      title: '入站必刷',
-                      onTap: () => Get.toNamed('/popularPrecious'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          SliverPadding(
-            padding: const EdgeInsets.only(top: 7, bottom: 100),
-            sliver: Obx(
-              () => _buildBody(controller.loadingState.value),
-            ),
-          ),
-        ],
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (event) {
+          if (event.depth == 0 &&
+              event.dragDetails != null &&
+              (event.scrollDelta ?? 0) > 0 &&
+              event.metrics.extentAfter <= 200 &&
+              event.metrics.maxScrollExtent > 0) {
+            controller.continueLoading();
+          }
+          return false;
+        },
+        child: _buildList(),
       ),
     );
   }
+
+  Widget _buildList() => CustomScrollView(
+    physics: const AlwaysScrollableScrollPhysics(),
+    controller: controller.scrollController,
+    slivers: [
+      if (Pref.showHotRcmd)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const .only(left: 12, top: 12, right: 12),
+            child: Row(
+              mainAxisAlignment: .spaceEvenly,
+              children: [
+                _buildEntranceItem(
+                  iconUrl: 'https://i0.hdslb.com/bfs/archive/a3f11218aaf4521b4967db2ae164ecd3052586b9.png',
+                  title: '排行榜',
+                  onTap: () {
+                    try {
+                      final homeController = Get.find<HomeController>();
+                      final index = homeController.tabs.indexOf(
+                        HomeTabType.rank,
+                      );
+                      if (index != -1) {
+                        homeController.tabController.animateTo(index);
+                      } else {
+                        AppPageRoute.push(
+                          SimpleScaffold(
+                            appBar: AppBar(title: const Text('排行榜')),
+                            body: const ViewSafeArea.horizontal(
+                              child: RankPage(),
+                            ),
+                          ),
+                        );
+                      }
+                    } catch (_) {}
+                  },
+                ),
+                _buildEntranceItem(
+                  iconUrl: 'https://i0.hdslb.com/bfs/archive/552ebe8c4794aeef30ebd1568b59ad35f15e21ad.png',
+                  title: '每周必看',
+                  onTap: () => Get.toNamed('/popularSeries'),
+                ),
+                _buildEntranceItem(
+                  iconUrl: 'https://i0.hdslb.com/bfs/archive/3693ec9335b78ca57353ac0734f36a46f3d179a9.png',
+                  title: '入站必刷',
+                  onTap: () => Get.toNamed('/popularPrecious'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      Obx(() {
+        final state = controller.loadingState.value;
+        return SliverPadding(
+          padding: const EdgeInsets.only(top: 7, bottom: 100),
+          sliver: SliverMainAxisGroup(
+            slivers: [
+              _buildBody(state),
+              if (controller.needsContinue)
+                SliverToBoxAdapter(
+                  child: Center(
+                    child: TextButton(
+                      onPressed: controller.continueLoading,
+                      child: const Text('继续加载'),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      }),
+    ],
+  );
 
   Widget _buildBody(LoadingState<List<HotVideoItemModel>?> loadingState) {
     return switch (loadingState) {
@@ -132,7 +160,18 @@ class _HotPageState extends State<HotPage>
                 gridDelegate: gridDelegate,
                 itemBuilder: (context, index) {
                   if (index == response.length - 1) {
-                    controller.onLoadMore();
+                    if (!controller.isEnd && !controller.needsContinue) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted &&
+                            identical(
+                              response,
+                              controller.loadingState.value.dataOrNull,
+                            ) &&
+                            index == response.length - 1) {
+                          controller.onLoadMore();
+                        }
+                      });
+                    }
                   }
                   return VideoCardH(
                     videoItem: response[index],
@@ -143,6 +182,8 @@ class _HotPageState extends State<HotPage>
                 },
                 itemCount: response.length,
               )
+            : controller.needsContinue
+            ? const SliverToBoxAdapter()
             : HttpError(onReload: controller.onReload),
       Error(:final errMsg) => HttpError(
         errMsg: errMsg,

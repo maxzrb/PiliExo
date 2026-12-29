@@ -835,10 +835,11 @@ class HeaderControlState extends State<HeaderControl>
                         final path = file.path;
                         final name = file.name;
                         final length = videoDetailCtr.subtitles.length;
-                        await videoDetailCtr.loadFileSubtitle(
+                        final subtitle = await videoDetailCtr.loadFileSubtitle(
                           path: path,
                           fileName: name,
                         );
+                        if (subtitle == null) return;
                         videoDetailCtr.subtitles.add(
                           Subtitle(
                             id: null,

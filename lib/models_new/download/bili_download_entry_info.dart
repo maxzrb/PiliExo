@@ -25,6 +25,9 @@ int downloadEntrySort(BiliDownloadEntryInfo a, BiliDownloadEntryInfo b) {
 class BiliDownloadEntryInfo with MultiSelectData {
   int mediaType;
   bool hasDashAudio;
+  final bool audioOnly;
+  int? audioQuality;
+  String? audioFileName;
   bool isCompleted;
   int totalBytes;
   int downloadedBytes;
@@ -80,7 +83,12 @@ class BiliDownloadEntryInfo with MultiSelectData {
   }
 
   Widget get qaBadge => PBadge(
-    text: videoQuality != null
+    text: audioOnly
+        ? switch (audioQuality ?? preferedAudioQuality) {
+            final id? => '音频 · ${AudioQuality.fromCode(id).desc}',
+            null => '仅音频',
+          }
+        : videoQuality != null
         ? VideoQuality.safeFromCode(videoQuality!)?.shortDesc ??
               qualityPithyDescription
         : qualityPithyDescription,
@@ -100,7 +108,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
         entries: [this],
       );
 
-  void _toAudioPage() {
+  void toAudioPage() {
     AudioPage.toAudioPage(offline: true, cid: cid);
   }
 
@@ -118,7 +126,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
       itemBuilder: (_) => [
         PopupMenuItem(
           height: 38,
-          onTap: _toAudioPage,
+          onTap: toAudioPage,
           child: const Text('听音频', style: TextStyle(fontSize: 13)),
         ),
         PopupMenuItem(
@@ -194,6 +202,9 @@ class BiliDownloadEntryInfo with MultiSelectData {
   BiliDownloadEntryInfo({
     this.mediaType = 1,
     this.hasDashAudio = false,
+    this.audioOnly = false,
+    this.audioQuality,
+    this.audioFileName,
     required this.isCompleted,
     required this.totalBytes,
     required this.downloadedBytes,
@@ -233,6 +244,9 @@ class BiliDownloadEntryInfo with MultiSelectData {
   ) => BiliDownloadEntryInfo(
     mediaType: json['media_type'] as int,
     hasDashAudio: json['has_dash_audio'] as bool,
+    audioOnly: json['audio_only'] == true,
+    audioQuality: json['audio_quality'] as int?,
+    audioFileName: json['audio_file_name'] as String?,
     isCompleted: json['is_completed'] as bool,
     totalBytes: json['total_bytes'] as int,
     downloadedBytes: json['downloaded_bytes'] as int,
@@ -279,6 +293,9 @@ class BiliDownloadEntryInfo with MultiSelectData {
   Map<String, dynamic> toJson() => <String, dynamic>{
     'media_type': mediaType,
     'has_dash_audio': hasDashAudio,
+    if (audioOnly) 'audio_only': true,
+    'audio_quality': ?audioQuality,
+    'audio_file_name': ?audioFileName,
     'is_completed': isCompleted,
     'total_bytes': totalBytes,
     'downloaded_bytes': downloadedBytes,
@@ -550,6 +567,7 @@ enum DownloadStatus {
   completed('下载完成'),
   failDownload('下载失败'),
   failDownloadAudio('音频下载失败'),
+  noAudioFile('没有可用的独立音轨'),
   failDanmaku('获取弹幕失败'),
   failPlayUrl('获取播放地址失败'),
   pause('暂停中'),

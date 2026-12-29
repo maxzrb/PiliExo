@@ -44,6 +44,18 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:protobuf/protobuf.dart';
 
+class HotVideoListData {
+  const HotVideoListData({
+    required this.list,
+    required this.rawCount,
+    required this.noMore,
+  });
+
+  final List<HotVideoItemModel> list;
+  final int rawCount;
+  final bool noMore;
+}
+
 /// view层根据 status 判断渲染逻辑
 abstract final class VideoHttp {
   static RegExp zoneRegExp = RegExp(Pref.banWordForZone, caseSensitive: false);
@@ -264,7 +276,7 @@ abstract final class VideoHttp {
       .toList();
 
   // 最热视频
-  static Future<LoadingState<List<HotVideoItemModel>>> hotVideoList({
+  static Future<LoadingState<HotVideoListData>> hotVideoList({
     required int pn,
     required int ps,
   }) async {
@@ -273,10 +285,16 @@ abstract final class VideoHttp {
       queryParameters: {'pn': pn, 'ps': ps},
     );
     if (res.data['code'] == 0) {
+      final data = res.data['data'];
+      final raw = data?['list'] as List? ?? const [];
       return Success(
-        _filterHotAndRank(
-          res.data['data']['list'] as List,
-          extendedFilters: Pref.applyFilterToHotVideos,
+        HotVideoListData(
+          list: _filterHotAndRank(
+            raw,
+            extendedFilters: Pref.applyFilterToHotVideos,
+          ),
+          rawCount: raw.length,
+          noMore: raw.isEmpty || data?['no_more'] == true,
         ),
       );
     } else {

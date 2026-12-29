@@ -37,7 +37,16 @@ mixin BlockConfigMixin {
 }
 
 mixin BlockMixin on GetxController {
-  int? _lastBlockPos;
+  int? _lastPositionMs;
+  (int, int)? _pendingSkip;
+
+  int get blockDurationMs {
+    final duration = player?.state.duration.inMilliseconds ?? 0;
+    return duration > 0 ? duration : timeLength ?? 0;
+  }
+
+  double get blockPlaybackRate => player?.state.rate ?? 1.0;
+
   BlockConfigMixin get blockConfig;
   StreamSubscription<Duration>? _blockListener;
   StreamSubscription<Duration>? get blockListener => _blockListener;
@@ -114,8 +123,8 @@ mixin BlockMixin on GetxController {
   }
 
   void _onPosChanged(Duration position) {
-    if (!canAutoSkip) return;
     final msPos = position.inMilliseconds;
+    final allowSkip = canAutoSkip;
     for (final item in _segmentList) {
       if (item.action != ActionType.mute) continue;
       if (!item.segment.contains(msPos)) {
@@ -123,7 +132,7 @@ mixin BlockMixin on GetxController {
         if (item.skipType == SkipType.skipManually) item.hasSkipped = false;
         continue;
       }
-      if (item.muting || item.hasSkipped) continue;
+      if (!allowSkip || item.muting || item.hasSkipped) continue;
       switch (item.skipType) {
         case SkipType.alwaysSkip:
         case SkipType.skipOnce:
@@ -138,45 +147,97 @@ mixin BlockMixin on GetxController {
     }
     _updateBlockMute();
 
-    final currentPos = position.inSeconds;
-    if (currentPos != _lastBlockPos) {
-      _lastBlockPos = currentPos;
-      for (SegmentModel item in _segmentList) {
-        // if (kDebugMode) {
-        //   debugPrint(
-        //       '${position.inSeconds},,${item.segment.first},,${item.segment.second},,${item.skipType.name},,${item.hasSkipped}');
-        // }
-        if (!item.canSkip || item.skipType == SkipType.showOnly) continue;
-        if (item.segment.contains(msPos)) {
-          switch (item.skipType) {
-            case SkipType.alwaysSkip:
-              onSkip(item, userInitiated: false);
-              break;
-            case SkipType.skipOnce:
-              if (!item.hasSkipped) {
-                item.hasSkipped = true;
-                onSkip(item, userInitiated: false);
-              }
-              break;
-            case SkipType.skipManually:
-              if (offersManualBlockActions && !item.hasSkipped) {
-                item.hasSkipped = true;
-                onAddItem(item);
-              }
-              break;
-            default:
-              break;
-          }
-          break;
-        } else {
-          switch (item.skipType) {
-            case .skipManually:
-              item.hasSkipped = false;
-            default:
-          }
-        }
-      }
+    // 静音按原始区间独立处理，不能被合并跳过或重复的进度事件挡住。
+    var previous = _lastPositionMs;
+    if (!allowSkip) {
+      _lastPositionMs = msPos;
+      return;
     }
+    if (previous == msPos) return;
+    // 回拖到片段内时记住落点，下一帧不能再按首次播放处理。
+    final rewound = previous != null && msPos < previous;
+    _lastPositionMs =
+        rewound &&
+            !_segmentList.any(
+              (item) => _isAutomatic(item) && item.segment.contains(msPos),
+            )
+        ? null
+        : msPos;
+    if (_pendingSkip case final pending?) {
+      if (pending.contains(msPos)) return;
+      if (msPos >= pending.$2) previous = pending.$2;
+      _pendingSkip = null;
+    }
+
+    final duration = blockDurationMs;
+    if (duration > 0 && msPos >= duration) return;
+    final step = (1000 * math.max(1.0, blockPlaybackRate)).round();
+    List<SegmentModel>? prompts;
+    for (final item in _segmentList) {
+      if (!item.canSkip) continue;
+      if (!item.segment.contains(msPos)) {
+        if (item.skipType == SkipType.skipManually) item.hasSkipped = false;
+        continue;
+      }
+      if (item.skipType == SkipType.skipManually) {
+        if (offersManualBlockActions && !item.hasSkipped) {
+          (prompts ??= []).add(item);
+        }
+        continue;
+      }
+      if (!_isAutomatic(item)) continue;
+      // 首次收到位置时允许片头小幅过冲。大跨度拖动进片段中间不抢走用户目标。
+      final start = item.segment.$1;
+      final crossed = previous == null
+          ? msPos - start < 1000
+          : previous < start && msPos - previous <= step;
+      if (!crossed) continue;
+      final group = _groupFrom(item, duration);
+      _pendingSkip = (start, group.end);
+      for (final segment in group.items) {
+        if (segment.skipType == SkipType.skipOnce) segment.hasSkipped = true;
+      }
+      _seekSegment(
+        item,
+        group.end,
+        isSkip: true,
+        userInitiated: false,
+        merged: group.items,
+      );
+      return;
+    }
+    for (final item in prompts ?? const <SegmentModel>[]) {
+      item.hasSkipped = true;
+      onAddItem(item);
+    }
+  }
+
+  bool _isAutomatic(SegmentModel item) =>
+      item.canSkip &&
+      !item.segment.isEq &&
+      (item.skipType == SkipType.alwaysSkip ||
+          (item.skipType == SkipType.skipOnce && !item.hasSkipped));
+
+  // 列表按起点排序，重叠和首尾相接的自动片段只执行一次 seek。
+  ({int end, List<SegmentModel> items}) _groupFrom(
+    SegmentModel first,
+    int duration, {
+    bool initial = false,
+  }) {
+    var end = first.segment.$2;
+    final items = <SegmentModel>[];
+    for (final item in _segmentList) {
+      final start = item.segment.$1;
+      // 起播沿用原来不足 100ms 的片头衔接容差，正常播放只合并相接或重叠的段。
+      if ((initial ? start - end >= 100 : start > end) ||
+          (duration > 0 && start >= duration)) {
+        break;
+      }
+      if (start < first.segment.$1 || !_isAutomatic(item)) continue;
+      items.add(item);
+      end = math.max(end, item.segment.$2);
+    }
+    return (end: duration > 0 ? math.min(end, duration) : end, items: items);
   }
 
   bool get offersManualBlockActions => false;
@@ -217,7 +278,9 @@ mixin BlockMixin on GetxController {
               ),
             )
             .toList();
-        _segmentList.addAll(added);
+        _segmentList
+          ..addAll(added)
+          ..sort();
 
         if (videoLabel case final label?) {
           label.value = _segmentList
@@ -290,12 +353,16 @@ mixin BlockMixin on GetxController {
 
   Future<void>? seekTo(Duration duration, {bool userInitiated = true});
 
-  void _skipToast(SegmentModel item) {
+  void _skipToast(SegmentModel item, List<SegmentModel> merged) {
     if (autoPlay && Pref.blockToast) {
       _showBlockToast('已跳过${item.segmentType.shortTitle}片段');
     }
     if (isBlock && Pref.blockTrack) {
-      SponsorBlock.viewedVideoSponsorTime(item.uuid);
+      for (final segment in merged) {
+        if (segment.uuid.isNotEmpty) {
+          SponsorBlock.viewedVideoSponsorTime(segment.uuid);
+        }
+      }
     }
   }
 
@@ -305,23 +372,47 @@ mixin BlockMixin on GetxController {
     bool userInitiated = true,
   }) async {
     if (isSkip && !item.canSkip) return;
+    final duration = blockDurationMs;
+    final raw = isSkip ? item.segment.$2 : item.segment.$1;
+    await _seekSegment(
+      item,
+      duration > 0 ? math.min(raw, duration) : raw,
+      isSkip: isSkip,
+      userInitiated: userInitiated,
+      merged: [item],
+    );
+  }
+
+  Future<void> _seekSegment(
+    SegmentModel item,
+    int target, {
+    required bool isSkip,
+    required bool userInitiated,
+    required List<SegmentModel> merged,
+  }) async {
     try {
       await seekTo(
-        Duration(milliseconds: isSkip ? item.segment.$2 : item.segment.$1),
+        Duration(milliseconds: math.max(0, target)),
         userInitiated: userInitiated,
       );
+      if (!_segmentList.contains(item) || isClosed) return;
       if (isSkip) {
-        _skipToast(item);
+        _skipToast(item, merged);
       } else {
         _showBlockToast('已跳至${item.segmentType.shortTitle}');
       }
     } catch (e) {
-      if (kDebugMode) debugPrint('failed to skip: $e');
-      if (isSkip) {
-        _showBlockToast('${item.segmentType.shortTitle}片段跳过失败');
-      } else {
-        _showBlockToast('跳转失败');
+      if (!_segmentList.contains(item) || isClosed) return;
+      if (!userInitiated && _pendingSkip == (item.segment.$1, target)) {
+        _pendingSkip = null;
+        for (final segment in merged) {
+          if (segment.skipType == SkipType.skipOnce) segment.hasSkipped = false;
+        }
       }
+      if (kDebugMode) debugPrint('failed to skip: $e');
+      _showBlockToast(
+        '${item.segmentType.shortTitle}片段${isSkip ? '跳过' : '跳转'}失败',
+      );
     }
   }
 
@@ -520,6 +611,8 @@ mixin BlockMixin on GetxController {
   }
 
   void cancelBlockListener() {
+    _lastPositionMs = null;
+    _pendingSkip = null;
     if (_blockListener != null) {
       _blockListener!.cancel();
       _blockListener = null;
@@ -531,36 +624,26 @@ mixin BlockMixin on GetxController {
   void resetBlock() {
     cancelBlockListener();
     _blockRequest = null;
-    _lastBlockPos = null;
+
     videoLabel?.value = '';
     _segmentList.clear();
     segmentProgressList.clear();
   }
 
   Duration? getFirstSegment([int pos = 0]) {
-    for (var i in _segmentList..sort()) {
-      if (!i.canSkip) continue;
-      final (start, end) = i.segment;
-      if (start == end) {
-        continue;
-      } else if (start - pos < 100) {
-        if (switch (i.skipType) {
-          .alwaysSkip => true,
-          .skipOnce => !i.hasSkipped,
-          _ => false,
-        }) {
-          _skipToast(i);
-          i.hasSkipped = true;
-          pos = math.max(pos, i.segment.$2);
-        }
-      } else {
-        break;
+    for (final item in _segmentList) {
+      if (item.segment.$1 - pos >= 100) break;
+      if (!_isAutomatic(item) || item.segment.$2 <= pos) continue;
+      // 尚未打开新媒体，旧播放器的时长可能属于上一集。
+      final group = _groupFrom(item, timeLength ?? 0, initial: true);
+      if (group.end <= pos) break;
+      for (final segment in group.items) {
+        if (segment.skipType == SkipType.skipOnce) segment.hasSkipped = true;
       }
+      _skipToast(item, group.items);
+      return Duration(milliseconds: group.end);
     }
-    if (pos != 0) {
-      return Duration(milliseconds: pos);
-    }
-    return null;
+    return pos == 0 ? null : Duration(milliseconds: pos);
   }
 
   @override

@@ -76,8 +76,8 @@ abstract final class WbiSign {
   }
 
   static Future<String> _getWbiKeys() async {
-    final resp = await Request().get(Api.userInfo);
     try {
+      final resp = await Request().get(Api.userInfo);
       final wbiUrls = resp.data['data']['wbi_img'];
 
       final mixinKey = getMixinKey(
@@ -85,7 +85,10 @@ abstract final class WbiSign {
             Utils.getFileName(wbiUrls['sub_url'], fileExt: false),
       );
 
-      _localCache.put(LocalCacheKey.mixinKey, mixinKey);
+      await _localCache.putAll({
+        LocalCacheKey.mixinKey: mixinKey,
+        LocalCacheKey.timeStamp: DateTime.now().millisecondsSinceEpoch,
+      });
 
       return mixinKey;
     } catch (_) {
@@ -94,19 +97,20 @@ abstract final class WbiSign {
   }
 
   static FutureOr<String> getWbiKeys() {
-    final nowDate = DateTime.now();
-    if (DateTime.fromMillisecondsSinceEpoch(
-          _localCache.get(LocalCacheKey.timeStamp, defaultValue: 0) as int,
-        ).day ==
-        nowDate.day) {
-      final String? mixinKey = _localCache.get(LocalCacheKey.mixinKey);
-      if (mixinKey != null) return mixinKey;
-      return _future ??= _getWbiKeys();
-    } else {
-      return _future = _localCache
-          .put(LocalCacheKey.timeStamp, nowDate.millisecondsSinceEpoch)
-          .then((_) => _getWbiKeys());
+    final now = DateTime.now();
+    final cached = DateTime.fromMillisecondsSinceEpoch(
+      _localCache.get(LocalCacheKey.timeStamp, defaultValue: 0) as int,
+    );
+    if (cached.year == now.year &&
+        cached.month == now.month &&
+        cached.day == now.day) {
+      final String? key = _localCache.get(LocalCacheKey.mixinKey);
+      if (key != null && key.isNotEmpty) return key;
     }
+    // 只合并在途请求，失败后允许重试，成功后由带日期的缓存决定何时更新。
+    return _future ??= _getWbiKeys().whenComplete(() {
+      _future = null;
+    });
   }
 
   static Future<Map<String, Object>> makSign(

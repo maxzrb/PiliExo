@@ -27,6 +27,7 @@ import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/latex_to_unicode.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
+import 'package:PiliPlus/utils/reply_author.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -394,7 +395,7 @@ class _ReplyPageState extends CommonRichTextPubPageState<ReplyPage> {
       root: widget.root,
       parent: widget.parent,
       message: widget.replyItem != null && widget.replyItem!.root != 0
-          ? ' 回复 @${widget.replyItem!.member.name} : $message'
+          ? ' 回复 @${widget.replyItem!.authorName} : $message'
           : message,
       atNameToMid: atNameToMid,
       pictures: pictures,
@@ -514,11 +515,11 @@ class _ReplyPageState extends CommonRichTextPubPageState<ReplyPage> {
 
     final replyItem = widget.replyItem;
     if (replyItem != null) {
-      final basic = replyItem.memberV2.basic;
+      final basic = replyItem.authorBasic;
       return MentionItem(
         face: basic.face,
         name: basic.name,
-        uid: replyItem.mid.toString(),
+        uid: replyItem.authorMid.toString(),
       );
     }
 

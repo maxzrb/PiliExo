@@ -1,3 +1,5 @@
+import 'dart:convert' show LineSplitter;
+
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/http/black.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -16,6 +18,28 @@ class BlackListController
     extends CommonListController<BlackListData, BlackListItem> {
   int? _total;
   final blackMids = GlobalData().blackMids;
+
+  ({int added, int duplicate, int invalid}) addLocalUsers(String text) {
+    var added = 0;
+    var duplicate = 0;
+    var invalid = 0;
+    final digits = RegExp(r'^[0-9]+$');
+    for (final line in const LineSplitter().convert(text)) {
+      final value = line.trim();
+      if (value.isEmpty) continue;
+      // 整行校验，避免粘贴含分隔符的内容时将多个 UID 拼成另一个人。
+      final mid = digits.hasMatch(value) ? int.tryParse(value) : null;
+      if (mid == null || mid <= 0) {
+        invalid++;
+      } else if (blackMids.add(mid)) {
+        added++;
+      } else {
+        duplicate++;
+      }
+    }
+    if (added > 0) Pref.blackMids = blackMids;
+    return (added: added, duplicate: duplicate, invalid: invalid);
+  }
 
   @override
   void onInit() {

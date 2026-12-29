@@ -1,0 +1,18 @@
+{
+  "order": [
+    "P01",
+    "P02",
+    "N01",
+    "N02"
+  ],
+  "day": "12-30",
+  "archived": "历史线索 STATUS.md",
+  "same": "同 SHA 见 P02",
+  "merge": "合并提交，逐父检查",
+  "base": "正式版 v26.12.26.1 源码 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb，origin/main cccccccccccccccccccccccccccccccccccccccc",
+  "pending": [
+    "P01",
+    "P02",
+    "N02"
+  ]
+}

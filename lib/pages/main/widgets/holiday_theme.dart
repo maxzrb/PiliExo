@@ -7,7 +7,8 @@ class HolidayTheme {
   const HolidayTheme(this.icon, this.greeting);
 
   // 新节日追加独立图标和启动主题，只更新这里的推荐方案。不要覆盖旧资源或更改默认入口。
-  static const current = HolidayTheme(LauncherIcon.christmas, '圣诞节快乐！');
+  // 节日结束时停止推荐，Android 只恢复跟随默认值的图标。
+  static const HolidayTheme? current = null;
 
   final LauncherIcon icon;
   final String greeting;

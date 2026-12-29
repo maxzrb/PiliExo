@@ -1,0 +1,14 @@
+continuous | main@0 | 0123456789ab
+full | full@0 | 0123456789ab
+denied | 403@0 backup@0 backup@6 | 0123456789ab 6789ab
+cut | cut@0 backup@3 backup@1 | 0123456789ab 123456789ab
+seek | cut@3 backup@6 | 3456789ab
+short | limited@1 limited@5 limited@9 | 123456789ab
+invalid | cut@0 full@3 offset@3 length@3 login@3 backup@3 | 0123456789ab
+renew | cut@0 403@3 503@3 refresh signed@3 signed@7 | 0123456789ab 789ab
+new-backup | 403@2 refresh 503@2 signed@2 | 23456789ab
+unavailable | 403@0 503@0 refresh 403@0 | ERROR
+empty-refresh | 403@0 refresh | ERROR
+empty-body | empty@0 backup@0 | 0123456789ab
+timeout | silent@0 backup@0 | 0123456789ab
+eof | main@9 | 9ab EOF

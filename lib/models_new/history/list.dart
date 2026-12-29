@@ -68,17 +68,17 @@ class HistoryItemModel with MultiSelectData {
     }
   }
 
-  /// The history API uses seconds as the progress unit
-  /// while the player expects milliseconds.
-  ///
-  /// The history API uses `-1` to indicate that the video has been fully watched.
-  /// When reopened, playback should start from the beginning to avoid resuming from
-  /// the last playback position associated with the video streaming account.
+  // 列表保留原进度用于显示。首次进入播放页后，再次点击应读取最新续播点。
+  bool _progressStale = false;
+
   int? get playbackProgress {
     final progress = this.progress;
-    if (progress == null) return null;
+    if (_progressStale || progress == null) return null;
+    // 已看完的条目首次从头播放，其余进度由秒转为毫秒。
     return progress == -1 ? 0 : progress * Duration.millisecondsPerSecond;
   }
+
+  void markProgressStale() => _progressStale = true;
 
   HistoryItemModel({
     this.title,

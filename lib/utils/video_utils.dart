@@ -4,7 +4,7 @@ import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/common/video/cdn_type.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart'
-    show AudioItem, VideoItem, FormatItem;
+    show AudioItem, VideoItem, FormatItem, PlayUrlModel;
 import 'package:PiliPlus/models_new/live/live_room_play_info/codec.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -68,6 +68,19 @@ abstract final class VideoUtils {
     return labels.length > 1 && labels.every(_dnsLabel.hasMatch) ? host : null;
   }
 
+  // 边缘专用路径及缺少声明参数的地址只保留原址，换域名会破坏签名。
+  static bool _canRewriteMirror(Uri uri) {
+    if (!uri.path.startsWith('/upgcxcode/')) return false;
+    final params = uri.queryParameters;
+    final required = params['uparams'];
+    if (required == null || required.isEmpty) return true;
+    for (final field in required.split(',')) {
+      final key = field.trim();
+      if (key.isNotEmpty && (params[key]?.isEmpty ?? true)) return false;
+    }
+    return true;
+  }
+
   static String? _pickCustomCdn(Iterable<String> urls, String host) {
     String? preferred;
     String? backup;
@@ -79,7 +92,8 @@ abstract final class VideoUtils {
         continue;
       }
       if (uri.host == host) return url;
-      if (uri.host == CDNService.akamai.host ||
+      if (!_canRewriteMirror(uri) ||
+          uri.host == CDNService.akamai.host ||
           !(uri.host.endsWith('.bilivideo.com') ||
               uri.host.endsWith('.bilivideo.cn'))) {
         continue;
@@ -123,6 +137,9 @@ abstract final class VideoUtils {
       );
     }
 
+    final keepOriginal =
+        defaultCDNService == CDNService.backupUrl ||
+        (isAudio && disableAudioCDN);
     String? mcdnTf;
     String? relayUpgcxcode;
 
@@ -130,15 +147,13 @@ abstract final class VideoUtils {
     for (final url in urls) {
       last = url;
       if (_mirrorRegex.hasMatch(url)) {
-        final uri = Uri.parse(url);
+        final uri = Uri.tryParse(url);
+        if (uri == null || (!keepOriginal && !_canRewriteMirror(uri))) continue;
         if (uri.queryParameters['os'] == 'mcdn') {
           // upos-sz-mirrorcoso1.bilivideo.com os=mcdn
           relayUpgcxcode = url;
         } else {
-          if (defaultCDNService == CDNService.backupUrl ||
-              (isAudio && disableAudioCDN)) {
-            return url;
-          }
+          if (keepOriginal) return url;
           return _withMirrorHost(
             uri,
             defaultCDNService.host ?? CDNService.ali.host!,
@@ -153,7 +168,10 @@ abstract final class VideoUtils {
 
       // upos-\w*-302.* & bcache & mcdn host but upgcxcode path
       if (url.contains('/upgcxcode/')) {
-        relayUpgcxcode = url;
+        final uri = Uri.tryParse(url);
+        if (uri != null && (keepOriginal || _canRewriteMirror(uri))) {
+          relayUpgcxcode = url;
+        }
         continue;
       }
 
@@ -174,8 +192,7 @@ abstract final class VideoUtils {
 
     if (relayUpgcxcode != null) {
       final uri = Uri.parse(relayUpgcxcode);
-      if (defaultCDNService == CDNService.backupUrl ||
-          (isAudio && disableAudioCDN)) {
+      if (keepOriginal) {
         // 没有普通镜像时保留接口下发的原始签名地址；仅修正镜像域名的非默认端口。
         return _mirrorHostRegex.hasMatch(uri.host)
             ? _withMirrorHost(uri, uri.host).toString()
@@ -197,8 +214,8 @@ abstract final class VideoUtils {
 
   /// 返回按当前 CDN 设置排序的完整候选 URL 列表。
   ///
-  /// 普通 mpv 播放仍只取 [getCdnUrl] 的首个结果；Media3 需要保留所有备用
-  /// 地址，以便在 403、5xx 或读取中断时从相同字节位置续传。
+  /// Media3 和 Android mpv 分轨音频保留备用地址，以便在 403、5xx
+  /// 或读取中断时从相同字节位置续传。
   static List<String> getCdnUrls(
     Iterable<String> urls, {
     CDNService? defaultCDNService,
@@ -223,6 +240,42 @@ abstract final class VideoUtils {
       if (!result.contains(url)) result.add(url);
     }
     return result;
+  }
+
+  /// 字节续传必须命中原音轨。刷新签名不能沿用默认选轨的降级规则。
+  static List<String> refreshedAudioUrls(
+    PlayUrlModel? response,
+    AudioItem current,
+    String language,
+  ) {
+    if (response == null ||
+        (response.curLanguage ?? '') != language ||
+        current.id == null) {
+      return const [];
+    }
+    Set<String> files(AudioItem item) => {
+      for (final url in item.playUrls)
+        if (Uri.tryParse(url)?.pathSegments.lastOrNull case final name?
+            when name.endsWith('.m4s'))
+          name,
+    };
+
+    final original = files(current);
+    for (final item in response.dash?.audio ?? const <AudioItem>[]) {
+      if (item.id != current.id ||
+          item.codecs != current.codecs ||
+          item.playUrls.isEmpty) {
+        continue;
+      }
+      final refreshed = files(item);
+      if (original.isNotEmpty &&
+          refreshed.isNotEmpty &&
+          !refreshed.any(original.contains)) {
+        continue;
+      }
+      return getCdnUrls(item.playUrls, isAudio: true);
+    }
+    return const [];
   }
 
   static String getLiveCdnUrl(CodecItem e, {int index = 0}) {

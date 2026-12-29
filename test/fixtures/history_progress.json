@@ -1,0 +1,84 @@
+{
+  "rows": [
+    {
+      "history": {
+        "business": "archive",
+        "oid": 111,
+        "cid": 32230671121
+      },
+      "progress": 100
+    },
+    {
+      "history": {
+        "business": "archive",
+        "oid": 112,
+        "cid": 32230671122
+      },
+      "progress": -1
+    },
+    {
+      "history": {
+        "business": "archive",
+        "oid": 113,
+        "cid": 32230671123
+      },
+      "progress": 0
+    },
+    {
+      "history": {
+        "business": "archive",
+        "oid": 114,
+        "cid": 32230671124
+      }
+    },
+    {
+      "history": {
+        "business": "archive",
+        "oid": 115,
+        "cid": 0,
+        "page": 2
+      },
+      "progress": 17
+    },
+    {
+      "history": {
+        "business": "pgc",
+        "epid": 700
+      },
+      "progress": 86
+    },
+    {
+      "history": {
+        "business": "cheese",
+        "oid": 13
+      },
+      "uri": "https://www.bilibili.com/cheese/play/ep700",
+      "progress": 32
+    }
+  ],
+  "courseLink": "https://www.bilibili.com/cheese/play/ss70",
+  "parts": [
+    {
+      "cid": 10
+    },
+    {
+      "cid": 22
+    }
+  ],
+  "season": {
+    "season_id": 70,
+    "episodes": [
+      {
+        "id": 700,
+        "ep_id": 700,
+        "cid": 77,
+        "aid": 13,
+        "bvid": "BV12gYjzxEix"
+      }
+    ]
+  },
+  "resume": {
+    "stream": 143000,
+    "recording": 152000
+  }
+}

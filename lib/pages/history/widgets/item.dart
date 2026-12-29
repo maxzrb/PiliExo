@@ -208,6 +208,7 @@ class HistoryItem extends StatelessWidget {
   }
 }
 
+// “我的”页会在这个任务结束后刷新历史，视频跳转要等到返回再完成。
 Future<void> onPushHistory(HistoryItemModel item) async {
   final business = item.history.business;
   if (business?.contains('article') == true) {
@@ -223,17 +224,17 @@ Future<void> onPushHistory(HistoryItemModel item) async {
       SmartDialog.showToast('直播未开播');
     }
   } else if (business == 'pgc') {
-    PageUtils.viewPgc(
+    await PageUtils.viewPgc(
       epId: item.history.epid,
-      progress: item.playbackProgress,
+      historyItem: item,
     );
   } else if (business == 'cheese') {
-    if (item.uri?.isNotEmpty == true) {
-      PageUtils.viewPgcFromUri(
-        item.uri!,
-        isPgc: false,
+    if (PageUtils.parsePgcUri(item.uri) case final ids?) {
+      await PageUtils.viewPugv(
+        seasonId: ids.seasonId,
+        epId: ids.epId,
         aid: item.history.oid,
-        progress: item.playbackProgress,
+        historyItem: item,
       );
     }
   } else {
@@ -254,14 +255,14 @@ Future<void> onPushHistory(HistoryItemModel item) async {
     }
     if (cid != null) {
       // TODO: dimension
-      PageUtils.toVideoPage(
+      await PageUtils.toVideoPage(
         aid: aid,
         bvid: bvid,
         cid: cid,
         cover: item.cover,
         title: item.title,
         dimension: dimension,
-        progress: item.playbackProgress,
+        historyItem: item,
       );
     }
   }

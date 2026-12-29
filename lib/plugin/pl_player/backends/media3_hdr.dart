@@ -75,6 +75,7 @@ class HdrMedia3Controller {
   String _resizeMode = 'fit';
   bool _keepLastFrame = true;
 
+  bool get isReady => _created && !_released;
   bool get isPlaying => _isPlaying;
   bool get playWhenReady => _playWhenReady;
   bool get isBuffering => _isBuffering;

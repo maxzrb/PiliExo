@@ -9,6 +9,7 @@ import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/image_preview_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
+import 'package:PiliPlus/models_new/history/list.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 import 'package:PiliPlus/pages/article/view.dart';
@@ -520,6 +521,7 @@ abstract final class PageUtils {
     String? cover,
     String? title,
     int? progress, // milliseconds
+    HistoryItemModel? historyItem,
     Map? extraArguments,
     bool off = false,
     bool isVertical = false,
@@ -527,6 +529,9 @@ abstract final class PageUtils {
     int? rootRpId,
     int? secondRpId,
   }) {
+    final historyProgress = progress == null
+        ? historyItem?.playbackProgress
+        : null;
     final arguments = {
       'aid': aid ?? IdUtils.bv2av(bvid!),
       'bvid': bvid ?? IdUtils.av2bv(aid!),
@@ -536,7 +541,7 @@ abstract final class PageUtils {
       'pgcType': ?pgcType,
       'cover': ?cover,
       'title': ?title,
-      'progress': ?progress,
+      'progress': ?(progress ?? historyProgress),
       'videoType': videoType,
       'isVertical': dimension?.isVertical ?? isVertical,
       'heroTag': Utils.makeHeroTag(cid),
@@ -544,10 +549,25 @@ abstract final class PageUtils {
       secondRpIdKey: ?secondRpId,
       ...?extraArguments,
     };
-    return PageUtils.toDupNamed('/videoV', arguments: arguments, off: off);
+    final route = toDupNamed<void>('/videoV', arguments: arguments, off: off);
+    // 番剧和课程需要先解析剧集。导航受理后再标记，查询失败或未跳转时仍可重试。
+    if (route != null && historyProgress != null) {
+      historyItem!.markProgressStale();
+    }
+    return route;
   }
 
   static final _pgcRegex = RegExp(r'(ep|ss)(\d+)');
+  static ({String? seasonId, int? epId})? parsePgcUri(String? uri) {
+    if (uri == null) return null;
+    final match = _pgcRegex.firstMatch(uri);
+    if (match == null) return null;
+    final id = match.group(2)!;
+    return match.group(1) == 'ss'
+        ? (seasonId: id, epId: null)
+        : (seasonId: null, epId: int.parse(id));
+  }
+
   static bool viewPgcFromUri(
     String uri, {
     bool isPgc = true,
@@ -556,31 +576,27 @@ abstract final class PageUtils {
     bool off = false,
     bool viewLater = false,
   }) {
-    RegExpMatch? match = _pgcRegex.firstMatch(uri);
-    if (match != null) {
-      bool isSeason = match.group(1) == 'ss';
-      String id = match.group(2)!;
-      if (isPgc) {
-        viewPgc(
-          seasonId: isSeason ? id : null,
-          epId: isSeason ? null : .parse(id),
-          progress: progress,
-          off: off,
-          viewLater: viewLater,
-        );
-      } else {
-        viewPugv(
-          seasonId: isSeason ? id : null,
-          epId: isSeason ? null : .parse(id),
-          aid: aid,
-          progress: progress,
-          off: off,
-          viewLater: viewLater,
-        );
-      }
-      return true;
+    final ids = parsePgcUri(uri);
+    if (ids == null) return false;
+    if (isPgc) {
+      viewPgc(
+        seasonId: ids.seasonId,
+        epId: ids.epId,
+        progress: progress,
+        off: off,
+        viewLater: viewLater,
+      );
+    } else {
+      viewPugv(
+        seasonId: ids.seasonId,
+        epId: ids.epId,
+        aid: aid,
+        progress: progress,
+        off: off,
+        viewLater: viewLater,
+      );
     }
-    return false;
+    return true;
   }
 
   static EpisodeItem findEpisode(
@@ -603,6 +619,7 @@ abstract final class PageUtils {
     Object? seasonId,
     int? epId,
     int? progress, // milliseconds
+    HistoryItemModel? historyItem,
     bool off = false,
     bool viewLater = false,
   }) async {
@@ -616,7 +633,7 @@ abstract final class PageUtils {
         );
 
         if (episode != null) {
-          toVideoPage(
+          final route = toVideoPage(
             videoType: .pgc,
             bvid: episode.bvid!,
             cid: episode.cid!,
@@ -625,6 +642,7 @@ abstract final class PageUtils {
             cover: episode.cover,
             title: episode.title,
             progress: progress,
+            historyItem: historyItem,
             extraArguments: {
               'pgcItem': response,
               if (viewLater) 'viewLater': true,
@@ -632,6 +650,7 @@ abstract final class PageUtils {
             },
             off: off,
           );
+          if (historyItem != null) await route;
         } else {
           SmartDialog.showToast('剧集为空');
         }
@@ -650,6 +669,7 @@ abstract final class PageUtils {
     int? epId,
     int? aid,
     int? progress, // milliseconds
+    HistoryItemModel? historyItem,
     bool off = false,
     bool viewLater = false,
   }) async {
@@ -671,7 +691,7 @@ abstract final class PageUtils {
           }
           episode ??= episodes.first;
 
-          toVideoPage(
+          final route = toVideoPage(
             videoType: .pugv,
             aid: episode.aid!,
             cid: episode.cid!,
@@ -679,12 +699,14 @@ abstract final class PageUtils {
             epId: episode.id!,
             cover: episode.cover,
             progress: progress,
+            historyItem: historyItem,
             extraArguments: {
               'pgcItem': response,
               if (viewLater) 'viewLater': true,
             },
             off: off,
           );
+          if (historyItem != null) await route;
         } else {
           SmartDialog.showToast('资源加载失败');
         }

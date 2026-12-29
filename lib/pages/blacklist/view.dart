@@ -18,7 +18,6 @@ import 'package:PiliPlus/pages/blacklist/controller.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
-import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -106,18 +105,19 @@ class _BlackListPageState extends State<BlackListPage>
     );
   }
 
-  void _onAddMid(String mid) {
-    if (mid.isEmpty) return;
-    int intMid;
-    try {
-      intMid = int.parse(mid);
-    } catch (e) {
-      SmartDialog.showToast(e.toString());
-      return;
-    }
-    _blackListController.blackMids.add(intMid);
-    SmartDialog.showToast('屏蔽成功');
-    setState(() {});
+  void _onAddMid(String text) {
+    if (text.trim().isEmpty) return;
+    final (:added, :duplicate, :invalid) = _blackListController.addLocalUsers(
+      text,
+    );
+    if (added > 0) setState(() {});
+    SmartDialog.showToast(
+      [
+        added == 0 ? '未新增屏蔽用户' : '已屏蔽 $added 人',
+        if (duplicate > 0) '重复 $duplicate 行',
+        if (invalid > 0) '无效 $invalid 行',
+      ].join('，'),
+    );
   }
 
   void _showAddMidDialog() {
@@ -127,16 +127,13 @@ class _BlackListPageState extends State<BlackListPage>
       title: const Text('屏蔽用户'),
       content: TextField(
         autofocus: true,
-        textInputAction: .done,
-        keyboardType: .number,
+        minLines: 3,
+        maxLines: 8,
+        textInputAction: .newline,
+        keyboardType: .multiline,
         onChanged: (value) => text = value,
-        onSubmitted: (value) {
-          Get.back();
-          _onAddMid(value);
-        },
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
         decoration: const InputDecoration(
-          labelText: 'UID',
+          labelText: 'UID（每行一个）',
           border: OutlineInputBorder(),
         ),
       ),

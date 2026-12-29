@@ -1,0 +1,5 @@
+normal | install prepare release | -
+playing | install prepare clock release | -
+renew | install prepare refresh release | https://new.example/12.m4s
+release-during-renew | install prepare refresh release | -
+release-before-renew | install prepare release | -

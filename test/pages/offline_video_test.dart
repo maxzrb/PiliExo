@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/models/common/video/source_type.dart';
+import 'package:PiliPlus/models/common/video/subtitle_pref_type.dart';
+import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
@@ -14,6 +17,8 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
+
+import '../fixtures/upstream_20261229/samples.dart';
 
 class _Intro extends LocalIntroController {
   _Intro(this._page);
@@ -129,6 +134,68 @@ void main() {
   tearDownAll(() async {
     await Hive.close();
     await directory.delete(recursive: true);
+  });
+
+  final subs = samples['subtitles'];
+  final ref = expected['subtitles'];
+  Future<LocalSubtitle> local(int id, String lan, {bool broken = false}) async {
+    final sub = Subtitle(id: id, lan: lan).toLocal(directory.path);
+    final file = File(sub.path);
+    await file.create(recursive: true);
+    await file.writeAsString(
+      jsonEncode({
+        'body': broken ? [null] : subs['body'],
+      }),
+    );
+    return sub;
+  }
+
+  for (final kind in ['mixed', 'ai']) {
+    for (final (i, mode) in (subs['modes'] as List).indexed) {
+      test('离线字幕 $kind $mode：排除缺失文件并按偏好选轨', () async {
+        await GStorage.setting.put(
+          SettingBoxKey.subtitlePreferenceV2,
+          SubtitlePrefType.values.byName(mode).index,
+        );
+        final player = _Player();
+        final entry = _entry(inputs.first)
+          ..subtitles = [
+            Subtitle(id: 99, lan: 'zh').toLocal(directory.path),
+            await local(1, subs['mixed'][0]),
+            if (kind == 'mixed') await local(2, subs['mixed'][1]),
+          ];
+        final page = _page(player, entry, null);
+        await page.queryVideoUrl();
+        final ready = page.vttSubtitlesIndex.stream.firstWhere((n) => n >= 0);
+        player.onInit!();
+        final index = await ready.timeout(const Duration(seconds: 5));
+        expect(index, ref[kind][i]);
+        expect(page.subtitles.length, kind == 'mixed' ? 2 : 1);
+        if (index > 0) {
+          expect(page.vttSubtitles.keys, [index - 1]);
+          expect(page.vttSubtitles[index - 1]?.id, ref['vtt']);
+        }
+      });
+    }
+  }
+  test('损坏的字幕不妨碍起播，手动关闭后旧请求不能重新开启字幕', () async {
+    await GStorage.setting.put(
+      SettingBoxKey.subtitlePreferenceV2,
+      SubtitlePrefType.on.index,
+    );
+    final player = _Player();
+    final entry = _entry(inputs.first)
+      ..subtitles = [await local(3, 'zh', broken: true), await local(4, 'en')];
+    final page = _page(player, entry, null);
+    await page.queryVideoUrl();
+    final ready = page.vttSubtitlesIndex.stream.firstWhere((n) => n >= 0);
+    player.onInit!();
+    expect(await ready.timeout(const Duration(seconds: 5)), 0);
+    expect(page.videoState.value, isTrue);
+    final pending = page.setSubtitle(2);
+    await page.setSubtitle(0);
+    await pending;
+    expect(page.vttSubtitlesIndex.value, 0);
   });
 
   test('首次加载未结束时切换离线视频，最终加载最后点击的条目', () async {
