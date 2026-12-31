@@ -27,6 +27,7 @@ PiliExo 是基于 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) 的 Andr
 - **多声道与无损音频软解**：Media3 与 mpv 同步集成 FFmpeg 软件音频解码支持，补充多声道环绕声与高规格无损音轨的播放能力。
 - **播放器洞察**：查看帧率、视音频编码、解码器、分辨率、码率、网络带宽与实际输出丢帧，支持常驻显示、起播或掉帧时自动弹出及背景透明度调节。
 - **蓝牙延迟补偿**：支持自动估算蓝牙音频延迟，可按当前音频输出分别微调；播放页可通过浮层实时调整画面延后，断开蓝牙音频时自动暂停补偿。
+- **后台播放** 离线视频回到前台时会校准播放进度。部分手机在媒体静音时会暂停后台播放，开启后台播放后，可在播放器菜单中选择亮屏画中画或将系统媒体音量调高一格。
 - **音频焦点设置**：可选择其他应用发声打断时，播放器是否自动暂停和恢复。
 
 ### 首页推荐与动态
@@ -61,7 +62,7 @@ PiliExo 是基于 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) 的 Andr
 ## 项目信息
 
 - 适用平台：Android（`arm64-v8a` / `armeabi-v7a`）
-- 上游同步：跟进 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) Android 端更新（以 `2.2.1` 为基础），并按需适配 [PiliNara](https://github.com/Starfallan/PiliNara) 的改进（已核对至 2026-12-29）
+- 上游同步：跟进 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) Android 端更新（以 `2.2.1` 为基础），并按需适配 [PiliNara](https://github.com/Starfallan/PiliNara) 的改进（[已核对至 2026-12-31](docs/上游同步审查-2026-12-31.md)）
 - Flutter 工具链：`3.50.3`
 
 ---

@@ -34,6 +34,7 @@ import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/action_item.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/menu_row.dart';
 import 'package:PiliPlus/pages/video/widgets/header_mixin.dart';
+import 'package:PiliPlus/pages/video/widgets/muted_background_actions.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/audio_output_type.dart';
@@ -714,6 +715,23 @@ class HeaderControlState extends State<HeaderControl>
                     ],
                   ),
                 ),
+                if (Platform.isAndroid)
+                  Obx(() {
+                    if (!plPlayerController.continuePlayInBackground.value ||
+                        !plPlayerController.systemMediaMuted.value) {
+                      return const SizedBox.shrink();
+                    }
+                    return MutedBackgroundActions(
+                      onPictureInPicture:
+                          PiliAndroidHelper.isPipAvailable &&
+                              !plPlayerController.onlyPlayAudio.value
+                          ? () {
+                              Navigator.of(context).pop();
+                              plPlayerController.enterPip();
+                            }
+                          : null,
+                    );
+                  }),
                 if (!isFileSource) ...[
                   ListTile(
                     dense: true,

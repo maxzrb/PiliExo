@@ -21,7 +21,7 @@ abstract final class VideoUtils {
   static const _proxyTf = 'proxy-tf-all-ws.bilivideo.com';
 
   static final _mirrorRegex = RegExp(
-    r'^https?://(?:upos-\w+-(?!302)\w+|(?:upos|proxy)-tf-[^/]+)\.(?:bilivideo|akamaized)\.(?:com|net)/upgcxcode',
+    r'^https?://(?:upos-\w+-(?!302)\w+|(?:upos|proxy)-tf-[^/]+)\.(?:bilivideo|akamaized)\.(?:com|net)(?::\d{1,5})?/upgcxcode',
   );
 
   static final _mirrorHostRegex = RegExp(
@@ -105,7 +105,11 @@ abstract final class VideoUtils {
     }
     final source = preferred ?? backup;
     if (source == null) return null;
-    // 只替换来源，保留签名路径和查询串的原始转义形式。
+    return _replaceOrigin(source, host);
+  }
+
+  // 只替换来源，保留签名路径和查询串的原始转义形式。
+  static String _replaceOrigin(String source, String host) {
     final pathStart = source.indexOf('/', source.indexOf('://') + 3);
     return Uri(scheme: 'https', host: host).origin +
         source.substring(pathStart);
@@ -141,6 +145,7 @@ abstract final class VideoUtils {
         defaultCDNService == CDNService.backupUrl ||
         (isAudio && disableAudioCDN);
     String? mcdnTf;
+    String? portMirror;
     String? relayUpgcxcode;
 
     String last = '';
@@ -152,6 +157,14 @@ abstract final class VideoUtils {
         if (uri.queryParameters['os'] == 'mcdn') {
           // upos-sz-mirrorcoso1.bilivideo.com os=mcdn
           relayUpgcxcode = url;
+        } else if (uri.hasPort) {
+          // 普通镜像优先于中转，但仍优先选择无需修正端口的原始地址。
+          portMirror ??= _replaceOrigin(
+            url,
+            keepOriginal
+                ? uri.host
+                : defaultCDNService.host ?? CDNService.ali.host!,
+          );
         } else {
           if (keepOriginal) return url;
           return _withMirrorHost(
@@ -159,6 +172,7 @@ abstract final class VideoUtils {
             defaultCDNService.host ?? CDNService.ali.host!,
           ).toString();
         }
+        continue;
       }
 
       if (_mCdnTfRegex.hasMatch(url)) {
@@ -190,6 +204,7 @@ abstract final class VideoUtils {
       }
     }
 
+    if (portMirror != null) return portMirror;
     if (relayUpgcxcode != null) {
       final uri = Uri.parse(relayUpgcxcode);
       if (keepOriginal) {

@@ -1055,8 +1055,7 @@ class AudioController extends GetxController
       ..onSkipToPrevious = null
       ..isPlaying = null
       ..hasEpisodes = null
-      ..onVideoDetailDispose(hashCode.toString())
-      ..clearIfNeeded();
+      ..onVideoDetailDispose(hashCode.toString());
     _subscriptions?.forEach((e) => e.cancel());
     _subscriptions?.clear();
     _subscriptions = null;

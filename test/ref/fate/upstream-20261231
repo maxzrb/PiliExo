@@ -1,0 +1,22 @@
+{
+  "weights": [[100,100],[700,700],[900,900],[700,700]],
+  "drag": [[false,false],[true,false],[true,true],[true,false],[true,false],[true,false],[false,false],[true,true],[true,false]],
+  "fans": [null,null,"https://live.bilibili.com/p/html/live-app-fanspanel/index.html?roomId=9&anchorId=8&room_id=9&anchor_id=8"],
+  "close": [0,true,false,true,1],
+  "controls": [true, false, false],
+  "covers": ["https://example.test/logo/app_logo.png","https://example.test/poster.png@10q.webp"],
+  "thunder": [[0,-140,425],[0,-140,425]],
+  "like": "17",
+  "cdn": [
+    "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/a.m4s?os=cosovbv&x=a%2bb",
+    "https://upos-sz-mirrorali.bilivideo.com/upgcxcode/a.m4s?os=cosovbv&x=a%2bb"
+  ],
+  "overlap": ["当前页面",true],
+  "disabledSession": [null,"idle",false,0],
+  "session": ["先播放","ready",null,"idle",false,0],
+  "rules": ["丙","甲"],
+  "users": [33,11],
+  "labels": ["第1层","第3层","第2层"],
+  "progress": "42",
+  "selected": [[true,false],[false,true]]
+}

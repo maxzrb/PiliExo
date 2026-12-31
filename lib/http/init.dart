@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/refresh.dart';
 import 'package:PiliPlus/http/retry_interceptor.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -20,7 +21,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_http2_adapter/dio_http2_adapter.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, listEquals;
+import 'package:flutter/foundation.dart'
+    show debugPrint, kDebugMode, listEquals;
 
 class Request {
   static const _gzipDecoder = GZipDecoder();
@@ -41,6 +43,7 @@ class Request {
     dio.interceptors.add(accountManager);
     Accounts.refresh();
     LoginUtils.setWebCookie();
+    unawaited(_refreshLoginTokens());
     unawaited(AnonymousAccount().refreshWebCookies());
 
     if (Accounts.main.isLogin) {
@@ -50,6 +53,25 @@ class Request {
       } else {
         GlobalData().coins = coin;
       }
+    }
+  }
+
+  static Future<void> _refreshLoginTokens() async {
+    if (Accounts.account.isEmpty) return;
+    final http = RefreshHttp();
+    try {
+      await Future.wait(
+        Accounts.account.values.map((account) async {
+          try {
+            await account.refreshTokenIfNeeded(http);
+          } catch (_) {
+            // 单个账号的存储或网页同步异常不阻塞启动，也不输出凭据。
+            debugPrint('账号续期或同步失败');
+          }
+        }),
+      );
+    } finally {
+      http.close();
     }
   }
 

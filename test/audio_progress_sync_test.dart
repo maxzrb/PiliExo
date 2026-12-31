@@ -13,13 +13,17 @@ import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/pages/audio/controller.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
+import 'package:PiliPlus/pages/video/widgets/header_control.dart'
+    show TimeBatteryMixin;
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
+import 'package:PiliPlus/plugin/pl_player/view/view.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:dio/dio.dart';
 import 'package:fixnum/fixnum.dart' show Int64;
+import 'package:flutter/services.dart' show StandardMessageCodec;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
@@ -37,8 +41,9 @@ class _FakePlayer extends Fake implements NativePlayer {
   Completer<void>? holdSeek;
   @override
   bool get disposed => disposeCount > 0;
+  String timePos = '10';
   @override
-  String getProperty(String property) => property == 'time-pos' ? '10' : '';
+  String getProperty(String property) => property == 'time-pos' ? timePos : '';
 
   @override
   void setMediaHeader({
@@ -232,6 +237,146 @@ void main() {
     VideoUtils.customCdnHost = input['customHost'];
     VideoUtils.disableAudioCDN = true;
     return audio;
+  }
+
+  testWidgets('共享播放器重新挂载时首帧即反映当前控制栏和锁定状态', (tester) async {
+    final input = jsonDecode(
+      File('test/fixtures/upstream-20261231.json').readAsStringSync(),
+    );
+    final reference = jsonDecode(
+      File('test/ref/fate/upstream-20261231').readAsStringSync(),
+    );
+    final controller = PlPlayerController.forTesting(_FakePlayer())
+      ..isLive = true;
+    addTearDown(() {
+      controller.playerStatus.value = .paused;
+      controller.dispose();
+    });
+    final visible = <bool>[];
+    for (final row in input['controls']) {
+      controller.showControls.value = row[0];
+      controller.controlsLock.value = row[1];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PLVideoPlayer(
+            maxWidth: 800,
+            maxHeight: 600,
+            plPlayerController: controller,
+            headerControl: SizedBox(
+              key: GlobalKey<TimeBatteryMixin>(),
+              height: 40,
+            ),
+            hdrSwitchCover: row[1]
+                ? const ColoredBox(color: Colors.black)
+                : null,
+            bottomControl: const SizedBox(height: 40, key: Key('bar')),
+          ),
+        ),
+      );
+      visible.add(tester.getCenter(find.byKey(const Key('bar'))).dy < 600);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+    expect(visible, reference['controls']);
+  });
+
+  testWidgets('返回主页时只释放一次，旧页面回调不能重新显示视频层', (tester) async {
+    final reference = jsonDecode(
+      File('test/ref/fate/upstream-20261231').readAsStringSync(),
+    );
+    await tester.pumpWidget(const GetMaterialApp(home: SizedBox()));
+    Get.to(() => const Scaffold(body: Text('播放页')));
+    await tester.pumpAndSettle();
+    final output = _FakePlayer();
+    final controller = PlPlayerController.forTesting(output)
+      ..playerStatus.value = .paused
+      ..isFullScreen.value = true;
+    final close = controller.onCloseAll();
+    await controller.onCloseAll();
+    await tester.pump();
+    await close;
+    await tester.pumpAndSettle();
+    controller.restoreVideoOutput();
+    expect([
+      find.text('播放页').evaluate().length,
+      controller.isCloseAll,
+      controller.isFullScreen.value,
+      controller.videoOutputHidden.value,
+      output.disposeCount,
+    ], reference['close']);
+  });
+
+  final background = jsonDecode(
+    File('test/fixtures/offline-background.json').readAsStringSync(),
+  );
+  final reference = jsonDecode(
+    File('test/ref/fate/offline-background').readAsStringSync(),
+  );
+  for (final sample in background['cases']) {
+    final [name, type, action, nativeMs, eventMs] = sample as List;
+    test('后台播放后切回前台：$name', () async {
+      final output = _FakePlayer();
+      output.state
+        ..playing = action != 'paused'
+        ..duration = const Duration(minutes: 10);
+      final controller = PlPlayerController.forTesting(output)
+        ..dataSource = type == 'online'
+            ? NetworkSource(
+                videoSource: 'https://example.test/video',
+                audioSource: null,
+              )
+            : FileSource(
+                dir: 'tmp/cache',
+                isMp4: type == 'mp4',
+                typeTag: '80',
+                hasDashAudio: true,
+              )
+        ..dataStatus.value = .loaded
+        ..continuePlayInBackground.value = action != 'disabled';
+      const channel =
+          'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle';
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() {
+        controller.playerStatus.value = .paused;
+        controller.dispose();
+        if (action == 'completed') {
+          messenger.setMockMessageHandler(channel, null);
+        }
+      });
+      Duration? detail;
+      controller.addPositionListener((value) => detail = value);
+      final lifecycle = controller.onVideoLifecycleChanged;
+
+      output.emitPosition(Duration(milliseconds: background['startMs']));
+      lifecycle(.inactive);
+      lifecycle(.paused);
+      output.emitPosition(Duration(milliseconds: background['advancedMs']));
+      if (action == 'seek') await controller.seekTo(Duration.zero);
+      if (action == 'completed') {
+        messenger.setMockMessageHandler(
+          channel,
+          (_) async => const StandardMessageCodec().encodeMessage([null]),
+        );
+        output.emitCompleted(true);
+      }
+      output.timePos = (nativeMs / 1000).toString();
+      final event = Duration(milliseconds: eventMs);
+      if (action == 'early') output.emitPosition(event);
+      lifecycle(.inactive);
+      lifecycle(.resumed);
+      if (action == 'advanced') {
+        output.emitPosition(const Duration(seconds: 54));
+      }
+      if (action != 'early') output.emitPosition(event);
+      if (action == 'repeat') output.emitPosition(event);
+      expect([
+        controller.progress,
+        detail?.inMilliseconds,
+        output.seeks.map((d) => d.inMilliseconds).toList(),
+      ], reference[name]);
+      expect(output.opened, isEmpty);
+      expect(output.played, isEmpty);
+    });
   }
 
   test('片尾双击只触发一次回到开头和播放', () async {

@@ -111,22 +111,15 @@ class _NetworkImgLayerState extends State<NetworkImgLayer> {
     final isEmote = widget.type == ImageType.emote;
     final isAvatar = widget.type == ImageType.avatar;
     if (widget.src?.isNotEmpty == true) {
-      Widget child = _buildImage(
+      final child = _buildImage(
         context,
         isEmote: isEmote,
         isAvatar: isAvatar,
       );
-      if (isEmote) {
-        return child;
-      } else if (isAvatar) {
-        return ClipOval(child: child);
-      } else {
-        return ClipRRect(borderRadius: widget.borderRadius, child: child);
-      }
-    } else {
-      return widget.getPlaceHolder?.call() ??
-          _placeholder(context, isEmote: isEmote, isAvatar: isAvatar);
+      if (isEmote || isAvatar) return child;
+      return ClipRRect(borderRadius: widget.borderRadius, child: child);
     }
+    return _placeholder(context, isEmote: isEmote, isAvatar: isAvatar);
   }
 
   Widget _buildImage(
@@ -156,8 +149,8 @@ class _NetworkImgLayerState extends State<NetworkImgLayer> {
             provider,
           );
     Widget placeholder() =>
-        widget.getPlaceHolder?.call() ??
         _placeholder(context, isEmote: isEmote, isAvatar: isAvatar);
+
     // 新版 OctoImage 会再套一层缩放，覆盖按铺满卡片计算的解码尺寸。
     return Image(
       // 变更 key 可绕过失败的图像流，重新发起一次请求。
@@ -176,6 +169,13 @@ class _NetworkImgLayerState extends State<NetworkImgLayer> {
           _retryTimer?.cancel();
           _retryTimer = null;
           _retry = 0;
+          if (isAvatar) {
+            // 先把头像画成圆形再淡入，避免异步首帧依赖动画外的独立裁剪图层。
+            child = ClipOval(
+              key: const ValueKey(ImageType.avatar),
+              child: child,
+            );
+          }
         }
         if (synchronous) return child;
         return AnimatedSwitcher(
@@ -214,6 +214,9 @@ class _NetworkImgLayerState extends State<NetworkImgLayer> {
     required bool isEmote,
     required bool isAvatar,
   }) {
+    if (widget.getPlaceHolder?.call() case final custom?) {
+      return isAvatar ? ClipOval(child: custom) : custom;
+    }
     return Container(
       width: widget.width,
       height: widget.height,

@@ -15,6 +15,7 @@ import 'package:PiliPlus/common/widgets/simple_colored_box.dart';
 import 'package:PiliPlus/models/common/live/live_contribution_rank_type.dart';
 import 'package:PiliPlus/models_new/live/live_room_info_h5/data.dart';
 import 'package:PiliPlus/models_new/live/live_superchat/item.dart';
+import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/fans_medal/controller.dart';
 import 'package:PiliPlus/pages/fans_medal/medal_setting_mixin.dart';
@@ -31,6 +32,7 @@ import 'package:PiliPlus/pages/live_room/widgets/header_control.dart';
 import 'package:PiliPlus/pages/live_room/widgets/live_player_layout.dart';
 import 'package:PiliPlus/pages/live_room/widgets/live_room_layout.dart';
 import 'package:PiliPlus/pages/video/widgets/player_focus.dart';
+import 'package:PiliPlus/pages/webview/view.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
@@ -150,6 +152,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   }
 
   Future<void> _onPopNext() async {
+    if (plPlayerController.isCloseAll) return;
     final generation = _coverGeneration;
     if (!plPlayerController.isLive) {
       plPlayerController.isLive = true;
@@ -214,10 +217,11 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     if (Platform.isAndroid && !plPlayerController.setSystemBrightness) {
       ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
     }
-    PlPlayerController.setPlayCallBack(null);
-    plPlayerController
-      ..removeStatusLister(playerListener)
-      ..dispose();
+    plPlayerController.removeStatusLister(playerListener);
+    if (!plPlayerController.isCloseAll) {
+      PlPlayerController.setPlayCallBack(null);
+      plPlayerController.dispose();
+    }
     Get.delete<LiveEmotePanelController>(tag: liveController.roomId.toString());
     for (final e in LiveContributionRankType.values) {
       Get.delete<ContributionRankController>(
@@ -585,7 +589,41 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     );
   }
 
+  void _showFansPanel(String url) {
+    _onPushPopupRoute();
+    Navigator.of(context)
+        .push(
+          PublishRoute<void>(
+            transitionDuration: const Duration(milliseconds: 120),
+            transitionBuilder: (_, animation, _, child) =>
+                FadeTransition(opacity: animation, child: child),
+            pageBuilder: (_, _, _) => SafeArea(
+              child: Align(
+                alignment: .bottomCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: WebviewPage(url: url),
+                ),
+              ),
+            ),
+          ),
+        )
+        .whenComplete(_onPopPopupRoute);
+  }
+
   List<PopupMenuItem> get _menuItems => [
+    if (liveController.fansPanelUrl case final url?)
+      PopupMenuItem(
+        onTap: () => _showFansPanel(url),
+        child: const Row(
+          spacing: 10,
+          mainAxisSize: .min,
+          children: [
+            Icon(Icons.favorite_border, size: 19),
+            Text('粉丝团'),
+          ],
+        ),
+      ),
     if (liveController.isLoaded.value)
       PopupMenuItem(
         onTap: () => showLiveStreamRouteDialog(

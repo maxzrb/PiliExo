@@ -1,14 +1,16 @@
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/http/init.dart';
+import 'package:PiliPlus/http/refresh.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/grpc_headers.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:cookie_jar/cookie_jar.dart';
-import 'package:dio/dio.dart' show Options;
+import 'package:dio/dio.dart' show DioException, Options;
 import 'package:hive_ce/hive.dart';
 
 sealed class Account {
@@ -53,12 +55,20 @@ class LoginAccount extends Account {
   @override
   @HiveField(0)
   final DefaultCookieJar cookieJar;
+  String? _accessKey;
   @override
   @HiveField(1)
-  final String? accessKey;
+  String? get accessKey => _accessKey;
+  String? _refresh;
   @override
   @HiveField(2)
-  final String? refresh;
+  String? get refresh => _refresh;
+
+  // 保存绝对到期时间（秒），未记录时间的旧账号首次启动时查询。
+  int? _expiresAt;
+  @HiveField(5)
+  int? get expiresAt => _expiresAt;
+
   @override
   @HiveField(3)
   final Set<AccountType> type;
@@ -93,7 +103,7 @@ class LoginAccount extends Account {
   late final Map<String, String> grpcHeaders = GrpcHeaders.newHeaders(this);
 
   @override
-  late final String csrf =
+  String get csrf =>
       cookieJar.domainCookies['bilibili.com']!['/']!['bili_jct']!.cookie.value;
 
   bool _hasDelete = false;
@@ -115,6 +125,7 @@ class LoginAccount extends Account {
     'cookies': cookieJar.toJson(),
     'accessKey': accessKey,
     'refresh': refresh,
+    'expires_in': ?_expiresAt,
     'buvid': buvid,
     'type': type.map((i) => i.index).toList(),
   };
@@ -128,10 +139,11 @@ class LoginAccount extends Account {
 
   LoginAccount(
     this.cookieJar,
-    this.accessKey,
-    this.refresh, [
+    this._accessKey,
+    this._refresh, [
     Set<AccountType>? type,
     String? buvid,
+    this._expiresAt,
   ]) : type = type ?? {} {
     if (buvid != null) _buvid = buvid;
     cookieJar.setBuvid3();
@@ -143,7 +155,93 @@ class LoginAccount extends Account {
     json['refresh'],
     (json['type'] as Iterable?)?.map((i) => AccountType.values[i]).toSet(),
     json['buvid'],
+    json['expires_in'] as int?,
   );
+
+  Future<void>? _refreshing;
+  bool get _isCurrent =>
+      !_hasDelete && _box.isOpen && identical(_box.get(_midStr), this);
+
+  Future<void> refreshTokenIfNeeded(RefreshHttp http) {
+    return _refreshing ??= _refreshToken(http)
+        .whenComplete(() => _refreshing = null);
+  }
+
+  static int get _now => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  Future<void> _refreshToken(RefreshHttp http) async {
+    if ((_accessKey?.isEmpty ?? true) ||
+        (_refresh?.isEmpty ?? true) ||
+        !_isCurrent) {
+      return;
+    }
+    try {
+      final expires = _expiresAt;
+      final remaining = expires == null
+          ? await http.lifetime(this)
+          : expires - _now;
+      if (remaining == null || !_isCurrent) return;
+      if (remaining >= 5 * Duration.secondsPerDay) {
+        if (expires == null) {
+          _expiresAt = _now + remaining;
+          try {
+            await onChange();
+          } catch (_) {
+            _expiresAt = null;
+            rethrow;
+          }
+        }
+        return;
+      }
+
+      final grant = await http.refresh(this);
+      if (grant == null || !_isCurrent) return;
+      // 确认请求用旧令牌和新会话。期间可能退出、导入或重新登录同一账号。
+      final confirmed = await http.confirm(this, grant.cookies['SESSDATA']!);
+      if (!confirmed || !_isCurrent) return;
+      await _applyGrant(grant);
+      if (_isCurrent && identical(Accounts.main, this)) {
+        await LoginUtils.setWebCookie(this);
+      }
+    } on DioException {
+      // 网络失败保留原登录状态，下一次启动再检查。异常中包含带签名的请求地址。
+      return;
+    }
+  }
+
+  Future<void> _applyGrant(RefreshGrant grant) async {
+    final now = _now;
+    final cookies = cookieJar.domainCookies['bilibili.com']!['/']!;
+    final previous = Map.of(cookies);
+    final oldAccess = _accessKey;
+    final oldRefresh = _refresh;
+    final oldExpiry = _expiresAt;
+    final updated = {
+      for (final entry in {...grant.cookies, 'b_nut': now.toString()}.entries)
+        entry.key: SerializableCookie(
+          Cookie(entry.key, entry.value)..setBiliDomain(),
+        ),
+    };
+    cookies.addAll(updated);
+    _accessKey = grant.access;
+    _refresh = grant.refresh;
+    _expiresAt = now + grant.lifetime;
+    try {
+      grpcHeaders.addAll(GrpcHeaders.newHeaders(this));
+      await onChange();
+    } catch (_) {
+      _accessKey = oldAccess;
+      _refresh = oldRefresh;
+      _expiresAt = oldExpiry;
+      if (!_hasDelete) {
+        cookies
+          ..clear()
+          ..addAll(previous);
+      }
+      grpcHeaders.addAll(GrpcHeaders.newHeaders(this));
+      rethrow;
+    }
+  }
 
   @override
   int get hashCode => mid.hashCode;

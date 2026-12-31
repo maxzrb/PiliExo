@@ -69,14 +69,16 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
       _off = map['off'] ?? false;
     }
 
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid && widget.url == null) {
       routeObserver.subscribe(this, Get.routing.route as GetPageRoute);
     }
   }
 
   @override
   void dispose() {
-    if (Platform.isAndroid) routeObserver.unsubscribe(this);
+    if (Platform.isAndroid && widget.url == null) {
+      routeObserver.unsubscribe(this);
+    }
     _webViewController = null;
     super.dispose();
   }
@@ -200,6 +202,7 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
       body: _isPop
           ? null
           : SafeArea(
+              top: false,
               child: InAppWebView(
                 webViewEnvironment: webViewEnvironment,
                 initialSettings: InAppWebViewSettings(

@@ -76,7 +76,8 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     }
   }
 
-  static final List<MediaItem> _item = [];
+  // 按页面保存最新一集。数字标签可能互为后缀，不能从拼接后的媒体 ID 反推归属。
+  final _items = <String, MediaItem>{};
   bool enableBackgroundPlay = Pref.enableBackgroundPlay;
 
   bool Function()? isPlaying;
@@ -182,7 +183,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     bool force = false,
     bool fromVideoPause = false,
   }) {
-    if (!enableBackgroundPlay || _item.isEmpty) return;
+    if (!enableBackgroundPlay || _items.isEmpty) return;
     if (fromVideoPause && onPlay != null) return;
 
     final canSkip =
@@ -236,6 +237,25 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
       );
     }
     _lastPipConfig = pipConfig;
+  }
+
+  // 进程暂停期间系统按倍速推算进度。只校准媒体会话，不让播放器跳过未播内容。
+  Duration? syncResumedPosition(Duration actual) {
+    final state = playbackState.value;
+    if (!enableBackgroundPlay ||
+        _items.isEmpty ||
+        onPlay != null ||
+        !state.playing ||
+        state.processingState != AudioProcessingState.ready ||
+        state.speed <= 0 ||
+        actual < state.updatePosition) {
+      return null;
+    }
+    final lag = (state.position - actual) * (1 / state.speed);
+    if (lag < const Duration(seconds: 1)) return null;
+    _lastPositionSeconds = actual.inSeconds;
+    playbackState.add(state.copyWith(updatePosition: actual));
+    return lag;
   }
 
   void onVideoDetailChange(
@@ -327,20 +347,22 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
       default:
         return;
     }
-    _item.add(mediaItem);
+    _items
+      ..remove(herotag)
+      ..[herotag] = mediaItem;
     _lastConfig = null;
     setMediaItem(mediaItem);
   }
 
   void onVideoDetailDispose(String herotag) {
-    if (!enableBackgroundPlay) return;
-
-    if (_item.isNotEmpty) {
-      _item.removeWhere((item) => item.id.endsWith(herotag));
-    }
-    if (_item.isNotEmpty) {
+    // 退出时服务开关可能已关闭，仍需撤销此前发布的系统媒体信息。
+    final wasActive = _items.keys.lastOrNull == herotag;
+    _items.remove(herotag);
+    if (_items.isEmpty || !enableBackgroundPlay) {
+      clear();
+    } else if (wasActive) {
       _lastConfig = null;
-      setMediaItem(_item.last);
+      setMediaItem(_items.values.last);
       playbackState.add(
         playbackState.value.copyWith(
           processingState: AudioProcessingState.ready,
@@ -350,23 +372,17 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     }
   }
 
-  void clearIfNeeded() {
-    if (_item.isEmpty) clear();
-  }
-
   void clear() {
-    if (!enableBackgroundPlay) return;
+    if (_items.isEmpty &&
+        mediaItem.value == null &&
+        playbackState.value.processingState == AudioProcessingState.idle) {
+      return;
+    }
     mediaItem.add(null);
-    _item.clear();
+    _items.clear();
     _lastConfig = null;
     _lastPositionSeconds = null;
     _lastPipConfig = null;
-    /**
-     * if (playbackState.processingState == AudioProcessingState.idle &&
-            previousState?.processingState != AudioProcessingState.idle) {
-          await AudioService._stop();
-        }
-     */
     playbackState.add(
       PlaybackState(processingState: AudioProcessingState.idle, playing: false),
     );

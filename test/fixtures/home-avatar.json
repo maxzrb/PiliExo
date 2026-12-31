@@ -1,0 +1,6 @@
+{
+  "url": "https://example.test/avatar.jpeg",
+  "image": "assets/images/noface.jpeg",
+  "framesMs": [0, 16, 32, 48, 64, 80, 96, 112, 120, 160, 500, 1000, 3000],
+  "rows": [[false, 34], [true, 34], [true, 20], [true, 34]]
+}

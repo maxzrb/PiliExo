@@ -21,6 +21,7 @@ import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
+import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -67,12 +68,13 @@ class _DownloadPanelState extends State<DownloadPanel> {
   VideoQuality _quality = VideoQuality.fromCode(Pref.defaultVideoQa);
   AudioQuality _audioQuality = AudioQuality.fromCode(Pref.defaultAudioQa);
 
-  late ColorScheme colorScheme;
+  late ThemeData theme;
+  ColorScheme get colorScheme => theme.colorScheme;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    colorScheme = .of(context);
+    theme = Theme.of(context);
   }
 
   @override
@@ -579,7 +581,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
                                       height: 1.42,
                                       letterSpacing: 0.3,
                                       fontWeight: isCurrentIndex
-                                          ? FontWeight.bold
+                                          ? theme.bold
                                           : null,
                                       color: isCurrentIndex ? primary : null,
                                     ),

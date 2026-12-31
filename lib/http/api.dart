@@ -611,6 +611,13 @@ abstract final class Api {
   static const String safeCenterSmsVerify =
       '${HttpString.passBaseUrl}/x/safecenter/login/tel/verify';
 
+  static const oauthInfo =
+      '${HttpString.passBaseUrl}/x/passport-login/oauth2/info';
+  static const refreshToken =
+      '${HttpString.passBaseUrl}/x/passport-login/oauth2/refresh_token';
+  static const confirmRefresh =
+      '${HttpString.passBaseUrl}/x/passport-login/confirm/refresh';
+
   static const String oauth2AccessToken =
       '${HttpString.passBaseUrl}/x/passport-login/oauth2/access_token';
 

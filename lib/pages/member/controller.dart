@@ -140,6 +140,7 @@ class MemberController extends CommonDataController<SpaceData, SpaceData?>
         tabs = tab2!
             .map(
               (item) => Tab(
+                height: 43,
                 child: Text(
                   item.title ?? '',
                   softWrap: false,
@@ -175,7 +176,7 @@ class MemberController extends CommonDataController<SpaceData, SpaceData?>
       SpaceTab2(title: '收藏', param: 'favorite'),
       SpaceTab2(title: '追番', param: 'bangumi'),
     ];
-    tabs = tab2!.map((item) => Tab(text: item.title)).toList();
+    tabs = tab2!.map((item) => Tab(height: 43, text: item.title)).toList();
     tabController?.dispose();
     tabController = TabController(
       vsync: this,

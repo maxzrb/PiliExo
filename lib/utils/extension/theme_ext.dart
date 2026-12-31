@@ -1,9 +1,34 @@
 import 'package:PiliPlus/utils/bili_colors.dart';
 import 'package:flex_seed_scheme/flex_seed_scheme.dart';
 import 'package:material_ui/material_ui.dart'
-    show ThemeData, Color, ColorScheme, Brightness, Colors;
+    show
+        ThemeData,
+        Color,
+        ColorScheme,
+        Brightness,
+        Colors,
+        FontWeight,
+        ThemeExtension;
+
+class AppFontWeight extends ThemeExtension<AppFontWeight> {
+  const AppFontWeight(this.bold);
+
+  final FontWeight bold;
+
+  @override
+  AppFontWeight copyWith({FontWeight? bold}) =>
+      AppFontWeight(bold ?? this.bold);
+
+  @override
+  AppFontWeight lerp(AppFontWeight? other, double t) {
+    if (other == null) return this;
+    return AppFontWeight(FontWeight.lerp(bold, other.bold, t)!);
+  }
+}
 
 extension ThemeDataExt on ThemeData {
+  FontWeight get bold => extension<AppFontWeight>()?.bold ?? FontWeight.bold;
+
   bool get isLight => brightness.isLight;
 
   bool get isDark => brightness.isDark;

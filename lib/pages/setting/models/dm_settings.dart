@@ -25,14 +25,14 @@ List<SettingsModel> get dmSettings => [
     const SwitchModel(
       title: '启用点击弹幕',
       subtitle: '点击弹幕悬停，支持点赞、复制、举报操作',
-      leading: Icon(Icons.touch_app_outlined),
+      leading: Icon(Icons.touch_app),
       setKey: SettingBoxKey.enableTapDm,
       defaultVal: true,
     ),
     const SwitchModel(
       title: '双指双击开关弹幕',
       subtitle: '播放页双指双击屏幕快捷开启或关闭弹幕',
-      leading: Icon(CustomIcons.dm_settings),
+      leading: Icon(MdiIcons.gestureTwoDoubleTap),
       setKey: SettingBoxKey.enableTwoFingerDoubleTapDm,
       defaultVal: false,
     ),
@@ -40,7 +40,7 @@ List<SettingsModel> get dmSettings => [
   NormalModel(
     title: '弹幕行高',
     subtitle: '默认1.6',
-    leading: const Icon(CustomIcons.dm_settings),
+    leading: const Icon(Icons.height),
     getTrailing: (theme) => Text(
       Pref.danmakuLineHeight.toString(),
       style: theme.textTheme.titleSmall,

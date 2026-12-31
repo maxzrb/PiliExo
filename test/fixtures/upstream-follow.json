@@ -1,0 +1,58 @@
+{
+  "hive2233": {
+    "account": "gAAAAAEDMTIzKQUAKAIAAAAECgAAAERlZGVVc2VySUQEAwAAADEyMwQIAAAAYmlsaV9qY3QECQAAAHRlc3QtY3NyZgEECwAAAHRlc3QtYWNjZXNzAgQMAAAAdGVzdC1yZWZyZXNoAwoBAAAAKgMEBAgAAABYWS1WSURFT3LRTR0=",
+    "setting": "IAAAAAEFYnV2aWQEDAAAAFhZLUFOT05ZTU9VU8z1EEAbAAAAAQZzYW1wbGUEBgAAAOWBj+WlvVWyiwc=",
+    "watchprogress": "FgAAAAEDOTg3AQAAAAAAw+5ATT60xA=="
+  },
+  "member": [
+    {
+      "title": "动态",
+      "param": "dynamic"
+    },
+    {
+      "title": "投稿",
+      "param": "contribute"
+    }
+  ],
+  "player": [
+    [
+      360,
+      2
+    ],
+    [
+      190,
+      1
+    ],
+    [
+      360,
+      0
+    ],
+    [
+      720,
+      3
+    ]
+  ],
+  "tabs": [
+    38,
+    40,
+    43
+  ],
+  "mid": "123",
+  "lifetime": [
+    432001,
+    432000,
+    431999,
+    0
+  ],
+  "renew": {
+    "access_token": "updated-access",
+    "refresh_token": "updated-refresh",
+    "expires_in": 2592000,
+    "mid": 123
+  },
+  "cookies": {
+    "DedeUserID": "123",
+    "bili_jct": "new-csrf",
+    "SESSDATA": "new-session"
+  }
+}

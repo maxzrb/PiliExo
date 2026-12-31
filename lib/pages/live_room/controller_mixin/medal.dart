@@ -5,8 +5,12 @@ mixin _LiveMedalMixin on GetxController, _LiveDataMixin {
   late final medal = Rxn<UinfoMedal>();
   late final FansMedalController medalController;
 
-  late final String fansPanelUrl =
-      'https://live.bilibili.com/p/html/live-app-fanspanel/index.html?roomId=$roomId&anchorId=$ruid&room_id=$roomId&anchor_id=$ruid';
+  String? get fansPanelUrl {
+    final uid = ruid;
+    if (!isMainLogin || uid == null || uid <= 0) return null;
+    return 'https://live.bilibili.com/p/html/live-app-fanspanel/index.html'
+        '?roomId=$roomId&anchorId=$uid&room_id=$roomId&anchor_id=$uid';
+  }
 
   Future<bool> getUserMedal() async {
     if (isClosed) return false;

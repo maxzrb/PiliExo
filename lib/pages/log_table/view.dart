@@ -4,6 +4,7 @@ import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/log_table/controller.dart';
+import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/extension/widget_ext.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,8 +43,8 @@ class _LogPageState<T> extends State<LogPage<T>> {
         response != null && response.isNotEmpty
             ? Builder(
                 builder: (context) {
-                  final them = Theme.of(context);
-                  final outline = them.colorScheme.outline.withValues(
+                  final theme = Theme.of(context);
+                  final outline = theme.colorScheme.outline.withValues(
                     alpha: 0.1,
                   );
                   final divider = Divider(
@@ -62,11 +63,11 @@ class _LogPageState<T> extends State<LogPage<T>> {
                       sliverDivider,
                       SliverToBoxAdapter(
                         child: ColoredBox(
-                          color: them.colorScheme.onInverseSurface,
+                          color: theme.colorScheme.onInverseSurface,
                           child: _item(
                             _controller.header,
                             dividerV,
-                            isHeader: true,
+                            headerWeight: theme.bold,
                           ),
                         ),
                       ),
@@ -91,7 +92,8 @@ class _LogPageState<T> extends State<LogPage<T>> {
     };
   }
 
-  Widget _item(T item, Widget divider, {bool isHeader = false}) {
+  Widget _item(T item, Widget divider, {FontWeight? headerWeight}) {
+    final isHeader = headerWeight != null;
     Widget text(int flex, String text) => Expanded(
       flex: flex,
       child: Padding(
@@ -102,9 +104,7 @@ class _LogPageState<T> extends State<LogPage<T>> {
           child: Text(
             text,
             textAlign: TextAlign.center,
-            style: isHeader
-                ? const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)
-                : const TextStyle(fontSize: 13),
+            style: TextStyle(fontSize: 13, fontWeight: headerWeight),
           ),
         ),
       ),

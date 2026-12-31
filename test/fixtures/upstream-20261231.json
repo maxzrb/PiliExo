@@ -1,0 +1,22 @@
+{
+  "weights": [0,3,8,null],
+  "drag": [[13,120],[14,120],[25,25],[200,0],[200,240],[386,120],[387,120],[375,215],[375,216]],
+  "controls": [[true, false], [false, false], [true, true]],
+  "covers": ["http://example.test/logo/app_logo.png","https://example.test/poster.png"],
+  "sizes": [[360,720], [700,480]],
+  "like": {"type":"DYNAMIC_TYPE_WORD","modules":{"module_stat":{"forward":{},"comment":{},"like":{"count":17}}}},
+  "cdn": [
+    "https://upos-sz-mirrorcosov.bilivideo.com:4483/upgcxcode/a.m4s?os=cosovbv&x=a%2bb",
+    "https://c.edge.mountaintoys.cn:4483/upgcxcode/b.m4s?os=mcdn"
+  ],
+  "overlap": [[1,"234","旧页面"],[2,"1234","当前页面"]],
+  "session": [
+    [1, "a", "先播放"],
+    [2, "b", "再播放"]
+  ],
+  "rules": ["甲","乙","丙"],
+  "users": [11,22,33],
+  "depths": [0,2,1],
+  "tabs": ["全站","动画"],
+  "progress": 0.42
+}

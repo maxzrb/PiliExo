@@ -45,24 +45,22 @@ class _HomePageState extends CommonPageState<HomePage>
     if (_homeController.tabs.length > 1) {
       tabBar = Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: SizedBox(
-          height: 42,
-          width: double.infinity,
-          child: TabBar(
-            controller: _homeController.tabController,
-            tabs: _homeController.tabs.map((e) => Tab(text: e.label)).toList(),
-            isScrollable: true,
-            dividerColor: Colors.transparent,
-            dividerHeight: 0,
-            splashBorderRadius: Style.mdRadius,
-            tabAlignment: TabAlignment.center,
-            onTap: (_) {
-              feedBack();
-              if (!_homeController.tabController.indexIsChanging) {
-                _homeController.animateToTop();
-              }
-            },
-          ),
+        child: TabBar(
+          controller: _homeController.tabController,
+          tabs: _homeController.tabs
+              .map((e) => Tab(height: 40, text: e.label))
+              .toList(),
+          isScrollable: true,
+          dividerColor: Colors.transparent,
+          dividerHeight: 0,
+          splashBorderRadius: Style.mdRadius,
+          tabAlignment: TabAlignment.center,
+          onTap: (_) {
+            feedBack();
+            if (!_homeController.tabController.indexIsChanging) {
+              _homeController.animateToTop();
+            }
+          },
         ),
       );
       if (_homeController.hideTopBar &&
@@ -213,50 +211,65 @@ Widget userAvatar({
     child: Obx(
       () {
         if (mainController.accountService.isLogin.value) {
-          return Stack(
-            clipBehavior: .none,
-            children: [
-              NetworkImgLayer(
-                type: .avatar,
-                width: 34,
-                height: 34,
-                src: mainController.accountService.face.value,
-              ),
-              Positioned.fill(
-                child: Material(
-                  type: .transparency,
-                  child: InkWell(
-                    onTap: mainController.toMinePage,
-                    splashColor: colorScheme.primaryContainer.withValues(
-                      alpha: 0.3,
+          const size = 34.0;
+          final button = ClipRRect(
+            borderRadius: .circular(size / 2),
+            child: Stack(
+              children: [
+                NetworkImgLayer(
+                  type: .avatar,
+                  width: size,
+                  height: size,
+                  src: mainController.accountService.face.value,
+                ),
+                Positioned.fill(
+                  child: Material(
+                    type: .transparency,
+                    child: InkWell(
+                      onTap: mainController.toMinePage,
+                      splashColor: colorScheme.primaryContainer.withValues(
+                        alpha: 0.3,
+                      ),
                     ),
-                    customBorder: const CircleBorder(),
                   ),
                 ),
+              ],
+            ),
+          );
+          // 顶栏收起时只缩放，图片和按压效果共用圆形边界，角标留在裁剪外。
+          return SizedBox(
+            width: size,
+            child: FittedBox(
+              fit: .scaleDown,
+              child: Stack(
+                clipBehavior: .none,
+                children: [
+                  button,
+                  Positioned(
+                    right: -4,
+                    bottom: -4,
+                    child: Obx(
+                      () => MineController.anonymity.value
+                          ? IgnorePointer(
+                              child: Container(
+                                padding: const .all(2),
+                                decoration: BoxDecoration(
+                                  shape: .circle,
+                                  color: colorScheme.secondaryContainer,
+                                ),
+                                child: Icon(
+                                  size: 14,
+                                  MdiIcons.incognito,
+                                  color: colorScheme.onSecondaryContainer,
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
               ),
-              Positioned(
-                right: -4,
-                bottom: -4,
-                child: Obx(
-                  () => MineController.anonymity.value
-                      ? IgnorePointer(
-                          child: Container(
-                            padding: const .all(2),
-                            decoration: BoxDecoration(
-                              shape: .circle,
-                              color: colorScheme.secondaryContainer,
-                            ),
-                            child: Icon(
-                              size: 14,
-                              MdiIcons.incognito,
-                              color: colorScheme.onSecondaryContainer,
-                            ),
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ),
-            ],
+            ),
           );
         }
         return SizedBox(

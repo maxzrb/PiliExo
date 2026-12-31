@@ -210,7 +210,7 @@ class _PayCoinsPageState extends State<PayCoinsPage>
 
   @override
   Widget build(BuildContext context) {
-    Widget child = Column(
+    final child = Column(
       mainAxisSize: .min,
       crossAxisAlignment: .start,
       children: [
@@ -219,6 +219,20 @@ class _PayCoinsPageState extends State<PayCoinsPage>
             clipBehavior: .none,
             alignment: .center,
             children: [
+              // 闪电以投币框为锚点，底部余额、字体和安全区不参与定位。
+              Positioned(
+                top: -140,
+                width: 425,
+                child: IgnorePointer(
+                  child: Obx(() {
+                    final index = _thunderIndex.value;
+                    return SimpleVisibility(
+                      visible: index >= 0 && index < _thunderImages.length,
+                      child: Image.asset(_thunderImages[index.clamp(0, 2)]),
+                    );
+                  }),
+                ),
+              ),
               Padding(
                 padding: const .symmetric(horizontal: 28),
                 child: SizedBox(
@@ -392,22 +406,6 @@ class _PayCoinsPageState extends State<PayCoinsPage>
         const ViewSafeArea.bottom(),
       ],
     );
-    if (_hasCopyright) {
-      child = Stack(
-        clipBehavior: .none,
-        alignment: .bottomCenter,
-        children: [
-          Obx(() {
-            final index = _thunderIndex.value;
-            return SimpleVisibility(
-              visible: index != -1 && index != 3,
-              child: Image.asset(_thunderImages[index.clamp(0, 2)]),
-            );
-          }),
-          child,
-        ],
-      );
-    }
     return _PayCoinsLayout(child: child);
   }
 

@@ -1,0 +1,20 @@
+{
+  "freeze": [true, 29000],
+  "fractional": [true, 40750],
+  "slow": [true, 50500],
+  "progress": [false, 62000],
+  "jitter": [false, 24000],
+  "pause": [false, 35000],
+  "buffer": [false, 46000],
+  "rollback": [false, 53000],
+  "closed": [false, 47000],
+  "audio": [false, 44000],
+  "ignore": [],
+  "window": ["pip"],
+  "raise": ["getVolume", "raiseVolume"],
+  "changed": ["getVolume"],
+  "unknown": ["getVolume"],
+  "double": ["getVolume", "raiseVolume"],
+  "inactive": ["getVolume"],
+  "dismiss": ["getVolume"]
+}

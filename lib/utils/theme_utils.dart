@@ -59,6 +59,9 @@ abstract final class ThemeUtils {
 
     final theme = ThemeData(
       useMaterial3: true,
+      extensions: [
+        AppFontWeight(fontWeight == .normal ? .bold : fontWeight),
+      ],
       colorScheme: colorScheme,
       fontFamily: fontFamily,
       textTheme: textTheme,

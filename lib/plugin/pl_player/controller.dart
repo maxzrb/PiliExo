@@ -578,6 +578,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     return '$target倍速';
   }
 
+  // 应用内音量与系统媒体音量相互独立，后台播放只检查系统音量。
+  final systemMediaMuted = false.obs;
   final RxDouble volume = RxDouble(
     PlatformUtils.isDesktop
         ? Pref.desktopVolume
@@ -1046,6 +1048,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 页面重新可见时恢复视频层；弹层返回可能留下过期的隐藏标记。
   void restoreVideoOutput() {
+    if (_isCloseAll) return;
     _hideOutputFuture = null;
     _routeExitPending = false;
     if (videoOutputHidden.value) {
@@ -1132,6 +1135,68 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Box video = GStorage.video;
 
   bool visible = true;
+  // 和定位完成的判断使用相同容差，忽略不足一秒的时钟抖动。
+  static const _positionTolerance = Duration(seconds: 1);
+  Duration? _backgroundFilePosition;
+  bool _reportedMutedStall = false;
+  ({Duration start, double rate, Stopwatch clock})? _mutedBackground;
+
+  void onVideoLifecycleChanged(AppLifecycleState state) {
+    visible = state == .resumed;
+    if (state == .paused) {
+      final playingFile =
+          dataStatus.loaded &&
+          isFileSource &&
+          continuePlayInBackground.value &&
+          isPlaying &&
+          !isCompleted &&
+          !isSeeking.value &&
+          !_processing &&
+          _playbackResume?.pendingTarget == null &&
+          _bufferingSeekTarget.value == null;
+      _backgroundFilePosition = playingFile ? currentPosition : null;
+      // 解冻时位置回调可能早于 resumed，不能用已经刷新的媒体卡片判断停顿。
+      _mutedBackground =
+          playingFile &&
+              Platform.isAndroid &&
+              !_reportedMutedStall &&
+              systemMediaMuted.value &&
+              !isBuffering.value &&
+              currentRate > 0
+          ? (
+              start: currentPosition,
+              rate: currentRate,
+              clock: Stopwatch()..start(),
+            )
+          : null;
+    } else if (visible) {
+      final muted = _mutedBackground;
+      _mutedBackground = null;
+      // 有些位置事件先于 resumed 到达，回前台时再核实是否需要定位。
+      final last = _backgroundFilePosition;
+      if (last == null) return;
+      final current = currentPosition;
+      if (last - current >= _positionTolerance) {
+        _onPositionChanged(current);
+      } else if (isPlaying &&
+          !isCompleted &&
+          !isBuffering.value &&
+          !isSeeking.value &&
+          !_routeExitPending &&
+          continuePlayInBackground.value) {
+        videoPlayerServiceHandler?.syncResumedPosition(current);
+        if (muted != null &&
+            systemMediaMuted.value &&
+            currentRate == muted.rate &&
+            current >= muted.start &&
+            muted.clock.elapsed - (current - muted.start) * (1 / muted.rate) >=
+                const Duration(seconds: 5)) {
+          _reportedMutedStall = true;
+          SmartDialog.showToast('静音时后台播放曾停顿，可调高媒体音量或在亮屏时用画中画');
+        }
+      }
+    }
+  }
 
   DeviceOrientation? _orientation;
   late final checkIsAutoRotate = Platform.isAndroid && mode != .gravity;
@@ -1288,6 +1353,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }) async {
     if (liveRequest?.isCurrent == false) return;
     _sourceGeneration++;
+    _backgroundFilePosition = null;
     videoOutputHidden.value = false;
     _startupAudioPending = false;
     _cancelLiveVideoStartup();
@@ -2427,6 +2493,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _onPlayingChanged(bool playing) {
+    if (!playing) _mutedBackground = null;
     if (playing) {
       _confirmCompletedSeekRecovery(currentPosition);
       _startBandwidthRefresh();
@@ -2474,6 +2541,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     // 在观察位置越过新目标前，不能再用当前的片尾位置判断事件新旧。
     if (_completedSeekRecoveryTarget != null) return;
     unawaited(setLongPressStatus(false));
+    _backgroundFilePosition = null;
     _playWhenReady = false;
     _stopBandwidthRefresh();
     playerStatus.value = .completed;
@@ -2490,6 +2558,26 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _onPositionChanged(Duration value) {
+    // 跟随后台实际播放，直到前台首个位置。主动定位、播完或换源都会取消保护。
+    if (_backgroundFilePosition case final last?) {
+      if (_bufferingSeekTarget.value == last) {
+        // 定位命令提交后仍可能收到旧的零值，不能重复发起定位。
+        if (value.inSeconds == 0) return;
+      } else if (last - value >= _positionTolerance &&
+          !_routeExitPending &&
+          !isCompleted) {
+        if (!visible) return;
+        // 回调可能落后于 mpv。原生时钟仍正常时只校准显示，不打断声音。
+        final native = _nativePosition;
+        if (native == null) return;
+        if (last - native >= _positionTolerance) {
+          unawaited(_seekPlayer(last));
+          return;
+        }
+        value = native;
+      }
+      _backgroundFilePosition = visible ? null : value;
+    }
     unawaited(_updatePlaybackResume());
     if (!_positionEventController.isClosed) {
       _positionEventController.add(value);
@@ -2503,7 +2591,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     if (_bufferingSeekTarget.value case final target?
         when !isBuffering.value &&
-            (value - target).abs() < const Duration(seconds: 1)) {
+            (value - target).abs() < _positionTolerance) {
       _bufferingSeekTarget.value = null;
     }
     for (final element in _positionListeners) {
@@ -2513,6 +2601,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _onBufferingChanged(bool buffering) {
+    if (buffering) _mutedBackground = null;
     isBuffering.value = buffering;
     final status = playerStatus.value;
     if (!status.isCompleted) {
@@ -3157,6 +3246,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (position < Duration.zero) {
       position = Duration.zero;
     }
+    _backgroundFilePosition = null;
     if (userInitiated) {
       if (_processing ||
           _nativePosition == null ||
@@ -3286,6 +3376,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
       if (_bufferingSeekTarget.value == position) {
         _bufferingSeekTarget.value = null;
+        _backgroundFilePosition = null;
       }
       if (kDebugMode) debugPrint('seek failed: $e');
     }
@@ -3371,6 +3462,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _onPlaybackRateConfirmed(double speed) {
+    if (_mutedBackground?.rate != speed) _mutedBackground = null;
     if (!isLive) _playbackSpeed.value = speed;
     _updatePlaybackState();
     if (danmakuController != null) {
@@ -4059,11 +4151,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Future<void> onCloseAll() async {
     if (_routeExitPending) return;
     _routeExitPending = true;
-    await hideHdrSurface();
+    // 一次退回首页会依次露出下层播放页，不能让它们重新挂载或释放同一播放器。
     _isCloseAll = true;
+    await hideHdrSurface();
     if (PlatformUtils.isDesktop) exitDesktopFullScreen();
-    dispose();
+    isFullScreen.value = false;
     Get.until((route) => route.isFirst);
+    dispose();
   }
 
   void dispose() {
@@ -4287,6 +4381,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   Future<void> onPopInvokedWithResult(bool didPop, Object? result) async {
+    if (_isCloseAll) return;
     if (didPop) {
       if (playerStatus.isPlaying) {
         pause();

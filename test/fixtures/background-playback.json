@@ -1,0 +1,24 @@
+{
+  "session": [
+    ["freeze", "ready", 1, 29000, 29000, 11000],
+    ["fractional", "ready", 1.5, 40000, 40750, 7000],
+    ["slow", "ready", 0.5, 50000, 50500, 9000],
+    ["progress", "ready", 2, 62000, 71000, 4500],
+    ["jitter", "ready", 1, 24000, 24000, 100],
+    ["pause", "paused", 1, 35000, 35000, 10000],
+    ["buffer", "buffering", 1, 46000, 46000, 10000],
+    ["rollback", "ready", 1, 53000, 0, 10000],
+    ["closed", "closed", 1, 47000, 47000, 10000],
+    ["audio", "audio", 1, 44000, 44000, 10000]
+  ],
+  "actions": [
+    ["ignore", "0", true],
+    ["window", "0", true],
+    ["raise", "0", true],
+    ["changed", "0.5", true],
+    ["unknown", null, false],
+    ["double", "0", false],
+    ["inactive", "0", false],
+    ["dismiss", "0", false]
+  ]
+}

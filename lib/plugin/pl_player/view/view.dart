@@ -141,6 +141,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   final _playerKey = GlobalKey();
   final _videoKey = GlobalKey();
+  final _switchCoverKey = GlobalKey();
 
   final RxDouble _brightnessValue = 0.0.obs;
   final RxBool _brightnessIndicator = false.obs;
@@ -193,8 +194,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   void _onVolumeChanged(double value) {
-    if (mounted &&
-        !plPlayerController.usesAppVolume &&
+    if (!mounted) return;
+    plPlayerController.systemMediaMuted.value = value == 0;
+    if (!plPlayerController.usesAppVolume &&
         !plPlayerController.volumeInterceptEventStream) {
       plPlayerController.volume.value = value;
       if (Platform.isIOS && !FlutterVolumeController.showSystemUI) {
@@ -215,7 +217,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   void _getCurrVolume() {
     FlutterVolumeController.getVolume().then((res) {
-      if (mounted && !plPlayerController.usesAppVolume && res != null) {
+      if (!mounted || res == null) return;
+      plPlayerController.systemMediaMuted.value = res == 0;
+      if (!plPlayerController.usesAppVolume) {
         plPlayerController.volume.value = res;
       }
     });
@@ -281,16 +285,29 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     super.initState();
     addObserverMobile(this);
 
-    _controlsListener = plPlayerController.showControls.listen(
-      _onControlChanged,
-    );
-
     _transformationController = TransformationController();
 
+    // 页面重挂时共享的控制栏状态可能已经可见，订阅只会收到后续变化。
+    final controlsVisible =
+        plPlayerController.showControls.rawValue &&
+        !plPlayerController.controlsLock.rawValue;
     _animationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 100),
+      value: controlsVisible ? 1 : 0,
     );
+    _controlsListener = plPlayerController.showControls.listen(
+      _onControlChanged,
+    );
+    if (controlsVisible) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            !plPlayerController.isCloseAll &&
+            plPlayerController.showControls.value) {
+          _onControlChanged(true);
+        }
+      });
+    }
     if (PlatformUtils.isMobile) {
       Future.microtask(() {
         try {
@@ -1526,17 +1543,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   StreamSubscription<bool>? _danmakuListener;
 
-  static const _kOffsetThreshold = 25.0;
-  bool _isPositionAllowed(Offset offset) {
-    if (offset.dx < _kOffsetThreshold ||
-        offset.dy < _kOffsetThreshold ||
-        offset.dx > maxWidth - _kOffsetThreshold ||
-        offset.dy > maxHeight - _kOffsetThreshold) {
-      return false;
-    }
-    return true;
-  }
-
   void _onPointerDown(PointerDownEvent event) {
     if (PlatformUtils.isDesktop) {
       final buttons = event.buttons;
@@ -1566,7 +1572,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           _trackLongPress(event);
         }
         _scaleGestureRecognizer
-          ..isPosAllowed = _isPositionAllowed(event.localPosition)
+          ..isPosAllowed = PlayerScaleGestureRecognizer.allowsStart(
+            event.localPosition,
+            Size(maxWidth, maxHeight),
+            fullScreen: isFullScreen,
+          )
           ..addPointer(event);
       }
     } else if (controlsUnlock) {
@@ -2491,12 +2501,16 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               ),
             );
           } else {
-            videoChild = const SizedBox.shrink();
+            videoChild = SizedBox.expand(key: _videoKey);
           }
+          // 手势层需要最外层子节点的尺寸，取色仍只读取遮罩下的原视频层。
+          var gestureKey = _videoKey;
           if (widget.hdrSwitchCover case final cover?
               when !isNativeOutput ||
                   !plPlayerController.videoOutputReady.value) {
+            gestureKey = _switchCoverKey;
             videoChild = Stack(
+              key: gestureKey,
               fit: StackFit.expand,
               children: [videoChild, cover],
             );
@@ -2530,7 +2544,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 : .zero,
             panAxis: .aligned,
             transformationController: _transformationController,
-            childKey: _videoKey,
+            childKey: gestureKey,
             child: videoChild,
           );
         },

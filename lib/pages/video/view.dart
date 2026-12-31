@@ -228,7 +228,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final isResume = state == .resumed;
-    final ctr = videoDetailController.plPlayerController..visible = isResume;
+    final ctr = videoDetailController.plPlayerController
+      ..onVideoLifecycleChanged(state);
+    if ((state == .paused || isResume) &&
+        videoDetailController.isFileSource &&
+        videoDetailController.videoState.value) {
+      videoDetailController.cacheLocalProgress();
+    }
     if (isResume) {
       if (!ctr.showDanmaku) {
         introController.startTimer();
@@ -1652,50 +1658,46 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     return PlayerTabBarLayout(
       tabsLength: tabs.length,
       dividerColor: theme.dividerColor.withValues(alpha: 0.1),
-      tabbar: tabs.isEmpty ? const SizedBox.shrink() : tabBar(),
-      sendBtn: SizedBox(
-        height: 32,
-        child: TextButton(
-          style: const ButtonStyle(
-            padding: WidgetStatePropertyAll(.zero),
-          ),
-          onPressed: videoDetailController.showShootDanmakuSheet,
-          child: Text(
-            '发弹幕',
-            style: TextStyle(
-              fontSize: 12,
-              color: colorScheme.onSurfaceVariant,
-            ),
+      tabbar: tabs.isEmpty ? null : tabBar(),
+      sendBtn: TextButton(
+        style: const ButtonStyle(
+          padding: WidgetStatePropertyAll(.zero),
+        ),
+        onPressed: videoDetailController.showShootDanmakuSheet,
+        child: Text(
+          '发弹幕',
+          softWrap: false,
+          overflow: .visible,
+          style: TextStyle(
+            fontSize: 12,
+            color: colorScheme.onSurfaceVariant,
           ),
         ),
       ),
-      dmBtn: SizedBox.square(
-        dimension: 38,
-        child: Obx(
-          () {
-            final ctr = videoDetailController.plPlayerController;
-            final enableShowDanmaku = ctr.enableShowDanmaku.value;
-            return IconButton(
-              onPressed: () {
-                final newVal = !enableShowDanmaku;
-                ctr.enableShowDanmaku.value = newVal;
-                if (!ctr.tempPlayerConf) {
-                  GStorage.setting.put(
-                    SettingBoxKey.enableShowDanmaku,
-                    newVal,
-                  );
-                }
-              },
-              icon: Icon(
-                size: 22,
-                enableShowDanmaku ? CustomIcons.dm_on : CustomIcons.dm_off,
-                color: enableShowDanmaku
-                    ? colorScheme.secondary
-                    : colorScheme.outline,
-              ),
-            );
-          },
-        ),
+      dmBtn: Obx(
+        () {
+          final ctr = videoDetailController.plPlayerController;
+          final enableShowDanmaku = ctr.enableShowDanmaku.value;
+          return IconButton(
+            onPressed: () {
+              final newVal = !enableShowDanmaku;
+              ctr.enableShowDanmaku.value = newVal;
+              if (!ctr.tempPlayerConf) {
+                GStorage.setting.put(
+                  SettingBoxKey.enableShowDanmaku,
+                  newVal,
+                );
+              }
+            },
+            icon: Icon(
+              size: 22,
+              enableShowDanmaku ? CustomIcons.dm_on : CustomIcons.dm_off,
+              color: enableShowDanmaku
+                  ? colorScheme.secondary
+                  : colorScheme.outline,
+            ),
+          );
+        },
       ),
     );
   }
@@ -2026,7 +2028,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                         videoDetailController.watchLaterTitle,
                         style: TextStyle(
                           color: colorScheme.onSecondaryContainer,
-                          fontWeight: .bold,
+                          fontWeight: theme.bold,
                           letterSpacing: 0.2,
                         ),
                       ),

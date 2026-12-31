@@ -156,6 +156,7 @@ class VideoDetailController extends GetxController
       bool fullScreen;
       do {
         if (isClosed ||
+            plPlayerController.isCloseAll ||
             isFileSource ||
             isQuerying ||
             videoUrl == null ||
@@ -546,6 +547,8 @@ class VideoDetailController extends GetxController
 
   late final watchProgress = GStorage.watchProgress;
   void cacheLocalProgress() {
+    // 起播尚未到达续播点时，初始位置不能覆盖离线记录。
+    if (_playbackResume.pendingTarget != null) return;
     if (plPlayerController.playerStatus.isCompleted) {
       watchProgress.put(cid.value.toString(), entry.totalTimeMilli);
     } else if (playedTime case final playedTime?) {

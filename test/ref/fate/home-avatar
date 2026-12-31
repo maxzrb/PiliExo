@@ -1,0 +1,12 @@
+{
+  "shapeAndTaps": [
+    [[34, 34, 0], [34, 34, 0], [20, 20, 0], [34, 34, 0]],
+    1
+  ],
+  "exposedAtMs": {
+    "normal/disk": [],
+    "normal/memory": [],
+    "skipClipLayers/disk": [],
+    "skipClipLayers/memory": []
+  }
+}

@@ -217,6 +217,19 @@ void main() {
     expect(page.videoState.value, isTrue);
   });
 
+  test('离线续播尚未定位，短暂零进度不能覆盖原记录', () async {
+    final entry = _entry(inputs[1]);
+    await GStorage.watchProgress.put(entry.cid.toString(), inputs[1]['resume']);
+    final player = _Player();
+    final page = _page(player, entry, null);
+    await page.queryVideoUrl();
+    page
+      ..playedTime = Duration.zero
+      ..cacheLocalProgress();
+    await _page(player, entry, null).queryVideoUrl();
+    expect(player.loads.last, references[1]);
+  });
+
   test('正常切换离线视频时使用新目录与该条目的续播位置', () async {
     final player = _Player();
     final list = inputs.map(_entry).toList();

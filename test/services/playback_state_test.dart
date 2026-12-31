@@ -28,15 +28,14 @@ void main() {
         VideoDetailData(title: '测试视频', duration: 120),
         1,
         'test',
+      )
+      ..onUpdateState(
+        PlayerStatus.playing,
+        false,
+        false,
+        position: const Duration(seconds: 15),
+        speed: 1.5,
       );
-
-    handler.onUpdateState(
-      PlayerStatus.playing,
-      false,
-      false,
-      position: const Duration(seconds: 15),
-      speed: 1.5,
-    );
     final playing = handler.playbackState.value;
     expect(playing.playing, isTrue);
     expect(playing.updatePosition, const Duration(seconds: 15));
@@ -66,9 +65,7 @@ void main() {
     );
     expect(handler.playbackState.value.playing, isFalse);
 
-    handler
-      ..onVideoDetailDispose('test')
-      ..clearIfNeeded();
+    handler.onVideoDetailDispose('test');
     expect(handler.playbackState.value.processingState.name, 'idle');
   });
   test('通知栏跟随分集可用状态更新，直播保留刷新和弹幕', () {
