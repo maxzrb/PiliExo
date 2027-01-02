@@ -1,0 +1,9 @@
+{
+  "range": [true, true, true, false, false, false, true, false, true],
+  "online": [10, 7, null, null],
+  "local": [null, 32, null, null],
+  "modes": ["pause", "listOrder", "singleCycle", "listCycle", "autoPlayRelated", "partsOnly"],
+  "quality": [[120, 30280], [80, 30232], [120, 30280]],
+  "layout": [234, 421.2, 280.8, 480, 46.8],
+  "history": [[4, "archive"], [8, "live"]]
+}

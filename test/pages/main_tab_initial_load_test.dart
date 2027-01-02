@@ -71,6 +71,28 @@ void main() {
       ]);
     }
   });
+  test('推荐为空时显示刷新错误，追加时只拼接新批次', () async {
+    final sample = jsonDecode(
+      File('test/fixtures/upstream_20270102/refresh.json').readAsStringSync(),
+    );
+    final ref = jsonDecode(
+      File('test/ref/fate/upstream-refresh').readAsStringSync(),
+    );
+    final controller = _Feed(sample['recommendations'])
+      ..enableSaveLastData = true
+      ..savedRcmdTip = false;
+    addTearDown(controller.onClose);
+    final actual = <Object?>[];
+    for (final refresh in [true, true, true, false, true]) {
+      await controller.queryData(refresh);
+      final state = controller.loadingState.value;
+      actual.add(
+        state is Error ? state.errMsg : state.data?.map((e) => e.aid).toList(),
+      );
+    }
+    expect(actual, ref['recommendations']);
+  });
+
   tearDownAll(() async {
     await Hive.close();
     await directory.delete(recursive: true);
@@ -154,6 +176,19 @@ class _Home extends HomeController {
 }
 
 class _Video extends BaseRcmdVideoItemModel {}
+
+class _Feed extends RcmdController {
+  _Feed(this.rows);
+  final List rows;
+  int index = 0;
+
+  @override
+  Future<LoadingState<List<BaseRcmdVideoItemModel>>> customGetData() async {
+    final row = rows[index++];
+    if (row is String) return Error(row);
+    return Success([for (final id in row as List) _Video()..aid = id]);
+  }
+}
 
 class _Recommendations extends RcmdController {
   _Recommendations(this.requests, [this.ids = const [42]]);

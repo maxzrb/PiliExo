@@ -40,6 +40,19 @@ class MpvAudioStreamTest {
     private var sample = "0123456789ab".toByteArray()
     private var cutAt = 3
 
+    @Test
+    fun akamaiUsesBoundedRequestsIncludingSeekAndLastChunk() {
+        val input = javaClass.getResourceAsStream("/fixtures/mpv-audio-range")!!
+        val actual = input.bufferedReader().useLines { rows ->
+            rows.map { row ->
+                val (host, position, length) = row.split(' ')
+                mpvAudioRange(host, position.toLong(), length.toLong())
+            }.toList()
+        }
+        val ref = javaClass.getResourceAsStream("/ref/fate/mpv-audio-range")!!
+        assertEquals(ref.bufferedReader().use { it.readLines() }, actual)
+    }
+
     @Before
     fun start() {
         server.dispatcher = object : Dispatcher() {

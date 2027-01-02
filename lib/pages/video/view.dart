@@ -217,12 +217,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       plPlayerController = videoDetailController.plPlayerController;
       plPlayerController!
         ..addStatusLister(playerListener)
-        ..addPositionListener(positionListener);
+        ..addPositionListener(videoDetailController.onPlayerPosition);
     }
-  }
-
-  void positionListener(Duration position) {
-    videoDetailController.playedTime = position;
   }
 
   @override
@@ -257,7 +253,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (!isShowing) {
       plPlayerController
         ?..addStatusLister(playerListener)
-        ..addPositionListener(positionListener);
+        ..addPositionListener(videoDetailController.onPlayerPosition);
     }
     return plPlayerController?.play();
   }
@@ -306,7 +302,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
       bool exitFlag = true;
 
-      /// 顺序播放 列表循环
       if (shutdownTimerService.isWaiting) {
         shutdownTimerService.handleWaiting();
       } else {
@@ -318,6 +313,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           case PlayRepeat.listCycle:
           case PlayRepeat.autoPlayRelated:
             exitFlag = !introController.nextPlay();
+          case PlayRepeat.partsOnly:
+            exitFlag = !introController.nextPart();
           case PlayRepeat.pause:
         }
       }
@@ -365,7 +362,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     videoDetailController.autoPlay = true;
     plPlayerController
       ..addStatusLister(playerListener)
-      ..addPositionListener(positionListener);
+      ..addPositionListener(videoDetailController.onPlayerPosition);
     if (plPlayerController.preInitPlayer &&
         plPlayerController.hasPlaybackBackend) {
       if (plPlayerController.autoEnterFullScreen) {
@@ -389,7 +386,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     PageTransitions.predictiveBack.removeListener(_onPageTransitionChanged);
     plPlayerController
       ?..removeStatusLister(playerListener)
-      ..removePositionListener(positionListener);
+      ..removePositionListener(videoDetailController.onPlayerPosition);
 
     Get.delete<HorizontalMemberPageController>(
       tag: videoDetailController.heroTag,
@@ -447,7 +444,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoDetailController.makeHeartBeat();
       plPlayerController!
         ..removeStatusLister(playerListener)
-        ..removePositionListener(positionListener)
+        ..removePositionListener(videoDetailController.onPlayerPosition)
         ..pause();
     }
   }
@@ -502,7 +499,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     plPlayerController
       ?..addStatusLister(playerListener)
-      ..addPositionListener(positionListener);
+      ..addPositionListener(videoDetailController.onPlayerPosition);
     if (videoDetailController.autoPlay) {
       videoDetailController.playerInit(
         autoplay: videoDetailController.playerStatus?.isPlaying ?? false,
@@ -1422,7 +1419,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   Widget plPlayer({
     required double width,
     required double height,
-    bool isPipMode = false,
+    required bool isPipMode,
   }) => Obx(
     () => popScope(
       key: videoDetailController.videoPlayerKey,
@@ -1752,7 +1749,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
         ValueListenableBuilder<bool>(
           valueListenable: _predictiveBackCoverVisible,
-          child: plPlayer(width: width, height: height),
+          child: plPlayer(width: width, height: height, isPipMode: false),
           builder: (context, visible, child) => Opacity(
             opacity: visible ? 0 : 1,
             child: child,

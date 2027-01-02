@@ -304,6 +304,11 @@ mixin CommonDynPageMixin<T extends StatefulWidget>
     );
   }
 
+  void saveRatio(double value) {
+    controller.ratio = value;
+    GStorage.setting.put(SettingBoxKey.dynamicDetailRatioV2, value);
+  }
+
   Widget ratioWidget() => IconButton(
     tooltip: '页面比例调节',
     onPressed: () => showDialog(
@@ -323,10 +328,7 @@ mixin CommonDynPageMixin<T extends StatefulWidget>
                 context.refresh();
                 setState(() {});
               },
-              onChangeEnd: (_) => GStorage.setting.put(
-                SettingBoxKey.dynamicDetailRatioV2,
-                controller.ratio,
-              ),
+              onChangeEnd: (_) => saveRatio(controller.ratio),
             ),
           ),
         ),

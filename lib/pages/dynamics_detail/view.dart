@@ -458,6 +458,8 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
         ),
       ),
       ratio: controller.ratio,
+      dividerColor: colorScheme.outlineVariant,
+      onRatioChanged: saveRatio,
     );
   }
 

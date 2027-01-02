@@ -79,6 +79,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:archive/archive.dart' show getCrc32;
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:easy_debounce/easy_throttle.dart';
@@ -617,7 +618,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late final RxBool continuePlayInBackground =
       Pref.continuePlayInBackground.obs;
 
-  bool _autoPlay = false;
   bool _playWhenReady = false;
 
   // 记录历史记录
@@ -1408,7 +1408,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
       clearStatusBarAmbientFrame();
       _resetPlaybackInsight();
-      _autoPlay = autoplay;
       // 初始化视频倍速
       // _playbackSpeed.value = speed;
       // 初始化数据加载状态
@@ -1445,7 +1444,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
       _closeAudioStreams();
       // 配置Player 音轨、字幕等等
-      await _createVideoController(dataSource, seekTo, volume, liveRequest);
+      await _createVideoController(
+        dataSource,
+        seekTo,
+        volume,
+        liveRequest,
+        autoplay: autoplay,
+      );
       if (liveRequest?.isCurrent == false) return;
 
       if (_playerCount == 0) {
@@ -1467,10 +1472,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         triggerFullScreen(status: true);
       }
 
-      await _initializePlayer(liveRequest);
+      await _initializePlayer(liveRequest, autoplay: autoplay);
       if (liveRequest?.isCurrent == false) return;
       if (HdrSwitchTrace.enabled) _recordHdrTrace('source.initialized');
-      if (_autoPlay) _startBandwidthRefresh();
+      if (autoplay) _startBandwidthRefresh();
       onInit?.call();
     } catch (err, stackTrace) {
       if (liveRequest?.isCurrent == false) return;
@@ -1758,8 +1763,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   Future<void> _createHdrVideoController(
     HdrNetworkSource source,
-    Duration? seekTo,
-  ) async {
+    Duration? seekTo, {
+    required bool autoplay,
+  }) async {
     isBuffering.value = true;
     videoOutputReady.value = false;
     _heartDuration = 0;
@@ -1803,7 +1809,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     await controller.load(
       source,
       startPosition: seekTo ?? Duration.zero,
-      playWhenReady: _autoPlay,
+      playWhenReady: autoplay,
       keepLastFrame: Pref.keepLastFrame,
     );
     videoOutputReady.value = true;
@@ -1827,8 +1833,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     DataSource dataSource,
     Duration? seekTo,
     Volume? volume,
-    PlaybackRequest? liveRequest,
-  ) async {
+    PlaybackRequest? liveRequest, {
+    required bool autoplay,
+  }) async {
     isBuffering.value = false;
     _heartDuration = 0;
     danmakuController?.clear();
@@ -1843,7 +1850,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _bindBluetoothLatency();
 
     if (_canUseMedia3Hdr(dataSource)) {
-      await _createHdrVideoController(dataSource as HdrNetworkSource, seekTo);
+      await _createHdrVideoController(
+        dataSource as HdrNetworkSource,
+        seekTo,
+        autoplay: autoplay,
+      );
       return;
     }
 
@@ -1972,6 +1983,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       audioFilterExtras(volume, map: extras);
     }
 
+    // 独立音频流由 Android 按节点设置 Range，这里只计算 FFmpeg 实际拉取的轨道。
+    if (dataSource is NetworkSource &&
+        !isLive &&
+        VideoUtils.needsAkamaiBoundedRange(
+          dataSource.videoSource,
+          _audioStream == null ? dataSource.audioSource : null,
+          onlyAudio: onlyPlayAudio.value,
+        )) {
+      extras['stream-lavf-o'] = 'request_size=4194304';
+    }
+
     if (HdrSwitchTrace.enabled &&
         Platform.isAndroid &&
         !isLive &&
@@ -2040,7 +2062,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       );
     }
     if (HdrSwitchTrace.enabled) _recordHdrTrace('mpv.open.reply');
-    if ((wasMedia3 || wasMpvHdr) && !_autoPlay && !onlyPlayAudio.value) {
+    if ((wasMedia3 || wasMpvHdr) && !autoplay && !onlyPlayAudio.value) {
       if (HdrSwitchTrace.enabled) _recordHdrTrace('texture.paused_redraw');
       await _restorePausedMpvFrame(player, dataSource, seekTo ?? Duration.zero);
     }
@@ -2426,7 +2448,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   // 开始播放
-  Future<void> _initializePlayer(PlaybackRequest? liveRequest) async {
+  Future<void> _initializePlayer(
+    PlaybackRequest? liveRequest, {
+    required bool autoplay,
+  }) async {
     if (_instance == null) return;
     // 设置倍速
     final targetSpeed = isLive ? 1.0 : playbackSpeed;
@@ -2445,7 +2470,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     // }
 
     // 自动播放
-    if (_autoPlay) {
+    if (autoplay) {
       // 直接启动当前后端，不能依赖页面层的全局回调，否则 HDR/SDR
       // 切换期间回调可能仍指向旧页面或尚未重新挂载的播放器。
       if (isLive && liveStartupTraceEnabled) {

@@ -341,6 +341,17 @@ class VideoDetailController extends GetxController
   Duration? _pendingAudioSyncPosition;
   bool _playbackOwnerInitialized = false;
 
+  void onPlayerPosition(Duration position) {
+    // 切 P 时页面已指向下一集，旧媒体仍可能上报片尾位置。换源期间播放器
+    // 会先更新 cid 再打开新媒体，这时的回调也不能作为下一集的续播点。
+    if (!_ownsPlayback ||
+        plPlayerController.processing ||
+        !plPlayerController.ownsVideo(bvid, cid.value)) {
+      return;
+    }
+    playedTime = position;
+  }
+
   void syncPositionFromAudio(Duration position) {
     if (!_acceptingAudioSync) return;
     playedTime = position;

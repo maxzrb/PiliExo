@@ -1,0 +1,12 @@
+{
+  "akamai": "https://upos-hz-mirrorakam.akamaized.net/upgcxcode/video.m4s?v=1",
+  "other": "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/audio.m4s",
+  "pages": [13, 10, 7],
+  "current": [13, 10, 7, 99],
+  "local": [[5, 31], [5, 32], [6, 51]],
+  "indices": [-1, 0, 1, 2],
+  "download": [80, 30232],
+  "play": [120, 30280],
+  "layout": [480, 400, 0.5],
+  "history": [[4, "archive"], [8, "live"], [8, "archive"]]
+}

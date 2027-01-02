@@ -10,7 +10,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
+import android.net.Uri
 import android.util.TypedValue
+import io.flutter.embedding.android.FlutterActivityLaunchConfigs
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -89,6 +91,36 @@ class LauncherIconTest {
             }
         }
         assertEquals(File(root, "test/ref/fate/launcher-icon-splash").readLines(), actual.lines().dropLast(1))
+    }
+
+    @Test
+    fun externalLinksUseOnlyAppLinksForEveryEntry() {
+        val app = RuntimeEnvironment.getApplication()
+        val manager = app.packageManager
+        val input = javaClass.getResourceAsStream("/fixtures/launcher-deeplinks")!!
+        val actual = input.bufferedReader().useLines { lines ->
+            lines.map { row ->
+                val (entry, value) = row.split(' ')
+                val intent = when (entry) {
+                    "launcher" -> {
+                        LauncherIcons(app).select(LauncherIcon.entries.single { it.id == value })
+                        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    }
+                    "view" -> Intent(Intent.ACTION_VIEW, Uri.parse(value))
+                        .addCategory(Intent.CATEGORY_BROWSABLE)
+                    else -> error(entry)
+                }
+                // Flutter 读取启动组件自身的元数据，桌面别名和目标 Activity 需要分别验证。
+                val info = manager.queryIntentActivities(
+                    intent.setPackage(app.packageName),
+                    PackageManager.GET_META_DATA,
+                ).single().activityInfo
+                val enabled = FlutterActivityLaunchConfigs.deepLinkEnabled(info.metaData)
+                "${info.name.substringAfterLast('.')} flutter=$enabled"
+            }.toList()
+        }
+        val ref = javaClass.getResourceAsStream("/ref/fate/launcher-deeplinks")!!
+        assertEquals(ref.bufferedReader().use { it.readLines() }, actual)
     }
 
     @Test

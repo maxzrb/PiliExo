@@ -628,6 +628,7 @@ class AudioController extends GetxController
                 }
                 break;
               case PlayRepeat.autoPlayRelated:
+              case PlayRepeat.partsOnly:
                 break;
             }
           }

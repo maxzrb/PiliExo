@@ -21,7 +21,10 @@ import 'dart:math' as math;
 
 import 'package:PiliPlus/common/widgets/slotted_helper.dart';
 import 'package:PiliPlus/utils/grid.dart';
-import 'package:flutter/rendering.dart' show BoxHitTestResult, RenderProxyBox;
+import 'package:flutter/gestures.dart'
+    show DoubleTapGestureRecognizer, HorizontalDragGestureRecognizer;
+import 'package:flutter/rendering.dart'
+    show BoxHitTestEntry, BoxHitTestResult, RenderProxyBox;
 import 'package:flutter/widgets.dart';
 
 enum _DynLayoutType { left, right }
@@ -33,11 +36,18 @@ class DynLayout
     required this.left,
     this.right,
     this.ratio,
-  });
+    this.dividerColor,
+    this.onRatioChanged,
+  }) : assert(
+         right == null ||
+             (ratio != null && dividerColor != null && onRatioChanged != null),
+       );
 
   final Widget left;
   final Widget? right;
   final double? ratio;
+  final Color? dividerColor;
+  final ValueChanged<double>? onRatioChanged;
 
   @override
   Iterable<_DynLayoutType> get slots => _DynLayoutType.values;
@@ -50,12 +60,17 @@ class DynLayout
 
   @override
   _RenderDynLayout createRenderObject(BuildContext context) {
-    return _RenderDynLayout(ratio: ratio);
+    final layout = _RenderDynLayout();
+    updateRenderObject(context, layout);
+    return layout;
   }
 
   @override
   void updateRenderObject(BuildContext context, _RenderDynLayout renderObject) {
-    renderObject.ratio = ratio;
+    renderObject
+      ..ratio = ratio
+      ..dividerColor = dividerColor
+      ..onRatioChanged = onRatioChanged;
   }
 }
 
@@ -64,12 +79,82 @@ class _RenderDynLayout extends RenderBox
   RenderBox get left => childForSlot(.left)!;
   RenderBox? get right => childForSlot(.right);
 
-  _RenderDynLayout({required this._ratio});
+  static const _gap = 12.0;
+  double _contentWidth = 0;
+  double _dividerX = 0;
+  Color? _dividerColor;
+  set dividerColor(Color? color) {
+    if (color == _dividerColor) return;
+    _dividerColor = color;
+    markNeedsPaint();
+  }
+
+  ValueChanged<double>? onRatioChanged;
+  HorizontalDragGestureRecognizer? _drag;
+  DoubleTapGestureRecognizer? _doubleTap;
+  double? _draft;
+
+  @override
+  bool hitTestSelf(Offset position) =>
+      right != null &&
+      _contentWidth > 0 &&
+      position.dx >= _dividerX &&
+      position.dx < _dividerX + _gap;
+
+  @override
+  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    // 拖动已胜出时，指针取消也可能触发 onEnd，先丢弃尚未保存的预览。
+    if (event is PointerCancelEvent) {
+      _cancelDrag();
+      return;
+    }
+    if (event is! PointerDownEvent || !hitTestSelf(entry.localPosition)) return;
+    _drag ??= HorizontalDragGestureRecognizer()
+      ..onUpdate = (details) {
+        if (_ratio == null || _contentWidth <= 0) return;
+        _draft = ((_draft ?? _ratio!) + details.delta.dx / _contentWidth).clamp(
+          0.1,
+          0.9,
+        );
+        markNeedsLayout();
+      }
+      ..onEnd = (_) {
+        if (_draft case final value?) _saveRatio(value);
+      }
+      ..onCancel = _cancelDrag;
+    _doubleTap ??= DoubleTapGestureRecognizer()
+      ..onDoubleTap = () => _saveRatio(0.6);
+    _drag!.addPointer(event);
+    _doubleTap!.addPointer(event);
+  }
+
+  void _cancelDrag() {
+    if (_draft == null) return;
+    _draft = null;
+    markNeedsLayout();
+  }
+
+  // 拖动时只重新布局，手势结束后再写入一次，和顶栏滑杆共用比例。
+  void _saveRatio(double value) {
+    _draft = null;
+    if (onRatioChanged == null) return;
+    _ratio = value;
+    onRatioChanged!(value);
+    markNeedsLayout();
+  }
+
+  @override
+  void dispose() {
+    _drag?.dispose();
+    _doubleTap?.dispose();
+    super.dispose();
+  }
 
   double? _ratio;
   set ratio(double? value) {
     if (_ratio == value) return;
     _ratio = value;
+    _draft = null;
     markNeedsLayout();
   }
 
@@ -93,8 +178,12 @@ class _RenderDynLayout extends RenderBox
       setOffset(left, Offset(padding, 0.0));
     } else {
       padding /= 4;
-      final width = maxWidth - 2 * padding;
-      final leftWidth = width * _ratio!;
+      final width = _contentWidth = math.max(
+        0.0,
+        maxWidth - 2 * padding - _gap,
+      );
+      final leftWidth = width * (_draft ?? _ratio!);
+      _dividerX = padding + leftWidth;
 
       final left = this.left
         ..layout(
@@ -111,7 +200,7 @@ class _RenderDynLayout extends RenderBox
           maxHeight: constraints.maxHeight,
         ),
       );
-      setOffset(right, Offset(padding + leftWidth, 0.0));
+      setOffset(right, Offset(_dividerX + _gap, 0.0));
     }
   }
 
@@ -125,6 +214,17 @@ class _RenderDynLayout extends RenderBox
 
     doPaint(left);
     doPaint(right);
+    if (right != null && _contentWidth > 0) {
+      final handle = Rect.fromCenter(
+        center: offset + Offset(_dividerX + _gap / 2, size.height / 2),
+        width: 4,
+        height: math.min(44, size.height),
+      );
+      context.canvas.drawRRect(
+        RRect.fromRectAndRadius(handle, const Radius.circular(2)),
+        Paint()..color = _dividerColor!,
+      );
+    }
   }
 
   @override

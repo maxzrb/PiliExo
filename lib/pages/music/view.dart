@@ -150,6 +150,8 @@ class _MusicDetailPageState extends CommonDynPageState<MusicDetailPage> {
               ),
             ),
             ratio: controller.ratio,
+            dividerColor: colorScheme.outlineVariant,
+            onRatioChanged: saveRatio,
           );
         }
         return ScaffoldLayout(

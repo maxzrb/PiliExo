@@ -73,7 +73,7 @@ abstract final class DownloadHttp {
             audio,
             entry.audioQuality ??
                 entry.preferedAudioQuality ??
-                Pref.defaultAudioQa,
+                Pref.downloadAudioQa,
           );
           audioFile = _trackFile(selected, isAudio: true);
           entry.hasDashAudio = true;

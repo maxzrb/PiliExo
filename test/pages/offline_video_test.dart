@@ -30,6 +30,14 @@ class _Intro extends LocalIntroController {
 }
 
 class _Player extends Fake implements PlPlayerController {
+  int? sourceCid;
+  @override
+  bool processing = false;
+
+  @override
+  bool ownsVideo(String videoBvid, int videoCid) =>
+      videoBvid == 'BV12gYjzxEix' && videoCid == sourceCid;
+
   @override
   final brightness = 0.0.obs;
   @override
@@ -228,6 +236,50 @@ void main() {
       ..cacheLocalProgress();
     await _page(player, entry, null).queryVideoUrl();
     expect(player.loads.last, references[1]);
+  });
+
+  test('切换分 P 后旧片尾回调不改变新分 P 的起播点和分享时间', () async {
+    final sample = jsonDecode(
+      File('test/fixtures/upstream_20270102/part-position.json')
+          .readAsStringSync(),
+    );
+    final ref = jsonDecode(
+      File('test/ref/fate/part-position').readAsStringSync(),
+    );
+    final player = _Player();
+    final previous = _entry(
+      inputs.firstWhere((e) => e['cid'] == sample['previous']),
+    );
+    final current = _entry(
+      inputs.firstWhere((e) => e['cid'] == sample['current']),
+    );
+    final page = _page(player, previous, null);
+    final key = current.cid.toString();
+    await GStorage.watchProgress.delete(key);
+    addTearDown(() => GStorage.watchProgress.delete(key));
+    page
+      ..onReset()
+      ..cid.value = current.cid
+      ..initFileSource(current);
+    final links = <String>[];
+    for (final row in sample['events']) {
+      player
+        ..sourceCid = row[0]
+        ..processing = row[1];
+      page.onPlayerPosition(Duration(milliseconds: row[2]));
+      links.add(page.playedTimePos(false));
+      if (links.length == 1) {
+        await page.queryVideoUrl();
+        expect(player.loads.last.last, ref['start']);
+      }
+    }
+    expect(links, ref['links']);
+    await GStorage.watchProgress.put(key, sample['resume']);
+    final resumed = _page(player, current, null);
+    player.sourceCid = previous.cid;
+    resumed.onPlayerPosition(Duration(milliseconds: sample['events'][0][2]));
+    await resumed.queryVideoUrl();
+    expect(player.loads.last.last, ref['resume']);
   });
 
   test('正常切换离线视频时使用新目录与该条目的续播位置', () async {

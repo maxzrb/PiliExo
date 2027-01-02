@@ -199,6 +199,7 @@
             </intent-filter>
         </activity>
 
+        <!-- Flutter 会读取实际启动别名的元数据。两个图标都只让 app_links 分发外链，避免重复打开主页。 -->
         <activity-alias
             android:name="${applicationId}.launcher.Original"
             android:targetActivity=".MainActivity"
@@ -209,6 +210,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="flutter_deeplinking_enabled"
+                android:value="false" />
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
@@ -224,6 +228,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="flutter_deeplinking_enabled"
+                android:value="false" />
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />

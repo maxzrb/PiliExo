@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import okhttp3.Call
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -100,6 +101,14 @@ internal class MpvAudioTrack(
         }
         nodes.takeIf { it !== previous && !closed && !reader.cancelled }
     }
+}
+
+// 每次重连按实际节点选择范围，换源到普通 CDN 时仍沿用开放式请求。
+internal fun mpvAudioRange(host: String, position: Long, length: Long): String {
+    if (host != "upos-hz-mirrorakam.akamaized.net") return "bytes=$position-"
+    val limit = position + 4L * 1024 * 1024 - 1
+    val last = if (length > 0) minOf(limit, length - 1) else limit
+    return "bytes=$position-$last"
 }
 
 /** libmpv 只读流。除 cancel 外，以下回调由 mpv 串行调用。 */
@@ -251,11 +260,12 @@ internal class MpvAudioStream(private val track: MpvAudioTrack) {
         if (cancelled) return false
         selected = url
         try {
-            val request = Request.Builder().url(url)
+            val node = url.toHttpUrl()
+            val request = Request.Builder().url(node)
                 .header("User-Agent", track.userAgent)
                 .header("Referer", track.referer)
                 .header("Accept-Encoding", "identity")
-                .header("Range", "bytes=$position-")
+                .header("Range", mpvAudioRange(node.host, position, track.length))
                 .build()
             val active = track.client().newCall(request)
             call = active

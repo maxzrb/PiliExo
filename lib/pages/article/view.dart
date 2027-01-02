@@ -176,6 +176,8 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
         ),
       ),
       ratio: controller.ratio,
+      dividerColor: colorScheme.outlineVariant,
+      onRatioChanged: saveRatio,
     );
   }
 

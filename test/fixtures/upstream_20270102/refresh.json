@@ -1,0 +1,9 @@
+{
+  "retry": 42,
+  "likes": [
+    {"cursor":{"id":1,"is_end":true},"items":[{"id":1}]},
+    {"cursor":{"id":4,"is_end":false},"items":[{"id":4}]},
+    {"cursor":{"id":3,"is_end":true},"items":[{"id":3}]}
+  ],
+  "recommendations": [[], "失败", [2], [3], [4]]
+}

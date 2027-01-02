@@ -129,7 +129,7 @@ void main() {
   setUpAll(() async {
     directory = await Directory.systemTemp.createTemp('download-panel-');
     Hive.init(directory.path);
-    GStorage.setting = await Hive.openBox('setting');
+    GStorage.setting = await Hive.openBox('setting', bytes: Uint8List(0));
   });
   tearDownAll(() async {
     await Hive.close();
@@ -341,6 +341,41 @@ void main() {
     expect(find.text('缓存'), findsOneWidget);
     expect(find.text('查看缓存'), findsNothing);
   });
+  testWidgets('重新打开缓存面板沿用上次选择的画质和音质', (tester) async {
+    final sample = jsonDecode(
+      File('test/fixtures/upstream_20270102/media.json').readAsStringSync(),
+    );
+    final quality = VideoQuality.fromCode(sample['download'][0]);
+    final audio = AudioQuality.fromCode(sample['download'][1]);
+    await openPanel(tester, _Service());
+    for (final (menu, label) in [
+      (find.byType(PopupMenuButton<VideoQuality>), quality.desc),
+      (find.byType(PopupMenuButton<AudioQuality>), audio.desc),
+    ]) {
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(label).last);
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+    Get.back();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('缓存'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<PopupMenuButton<VideoQuality>>(
+        find.byType(PopupMenuButton<VideoQuality>),
+      ).initialValue,
+      quality,
+    );
+    expect(
+      tester.widget<PopupMenuButton<AudioQuality>>(
+        find.byType(PopupMenuButton<AudioQuality>),
+      ).initialValue,
+      audio,
+    );
+  });
+
   testWidgets('只收起缓存面板不暂停播放', (tester) async {
     final observer = await openPanel(tester, _Service());
     Get.back();
