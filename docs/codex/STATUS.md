@@ -1,5 +1,15 @@
 # PiliExo AI 工作状态
 
+- [v27.1.2.1](https://github.com/maxzrb/PiliExo/releases/tag/v27.1.2.1) 已于 2027-01-02 19:42（北京时间）发布为 GitHub Latest，同步到 [ModelScope](https://modelscope.cn/datasets/AerithDream/PiliExo/files)。标签对象 `b707f2b4d2adef7d90849e6fcc29af4ac366be89`，对应源码 [`91743ab844532e7e1c015f8854bc3e9c9dd2a336`](https://github.com/maxzrb/PiliExo/commit/91743ab844532e7e1c015f8854bc3e9c9dd2a336)。Android 版本为 27.1.2+1，versionCode 66。 Release ID 为 507549774。
+- 修复外链返回后全部动态空白、切换分 P 继承旧进度。同步 PiliPlus 12 项，其中 2 项部分适配，新增分 P 顺序播放、独立下载质量偏好和动态详情等页面的分栏拖动。PiliNara 本轮无新增。
+- ARM64 复用荣耀 MEP-AN00 上候选包 `b29e969994b1ec9ac0567de7128e36540adff9b6-sync-link-test-d00ead0b9140` 的覆盖安装、冷启动、外链返回、分 P 连播和缓存页往返验收，手机回读 SHA-256 为 `4860c0ff1b149718ada633aa34d9f834ea8ce8f3ccd19df89e10f8b8bbbb172e`。对比 2,162 个候选输入文件，仅两处版本字段变化。正式包使用相同证书，DEX、原生库和资源与候选包逐项一致，清单仅版本字段变化，其他差异限于重新编译的 AOT 和签名清单。两版发布信息不同。按项目规则未重装正式包，ARMv7 未上机。
+- 本机 Flutter 3.50.3 和 JDK 21 构建。全量 Flutter 测试 693 项通过，正式元数据下另跑版本与更新测试 14 项，上一版更新逻辑对照新清单 6 项通过。静态分析 lib、test、tool、packages，0 错误、0 警告、166 条提示。Android 40 项、工具 28 项和原生策略 7 项沿用同轮已验记录。两个架构均核对 AOT 版本、源码提交和更新说明，原证书 V2 签名、16 KB 对齐、插件注册和定制原生库检查通过。
+- GitHub 三项资产的 digest 与本地一致。ModelScope 两个 APK 的 HEAD 长度、X-Linked-ETag 以及校验清单内容均与本地一致。GitHub Actions 保持禁用。
+- 后续查新从 PiliPlus `c7f709048`、PiliNara `d93e3e9d7` 继续。候选和暂缓项见[上游同步台账](../上游同步台账.md)。
+- [PiliExo_android_v27.1.2.1_arm64-v8a.apk](https://github.com/maxzrb/PiliExo/releases/download/v27.1.2.1/PiliExo_android_v27.1.2.1_arm64-v8a.apk) · [镜像](https://modelscope.cn/datasets/AerithDream/PiliExo/resolve/master/releases/v27.1.2.1/PiliExo_android_v27.1.2.1_arm64-v8a.apk)，33,279,983 字节，SHA-256 `b7611d321eb1c7dfbbab871b1f02d0a91b279aff1dad358e8166f2f2645ea09c`。
+- [PiliExo_android_v27.1.2.1_armeabi-v7a.apk](https://github.com/maxzrb/PiliExo/releases/download/v27.1.2.1/PiliExo_android_v27.1.2.1_armeabi-v7a.apk) · [镜像](https://modelscope.cn/datasets/AerithDream/PiliExo/resolve/master/releases/v27.1.2.1/PiliExo_android_v27.1.2.1_armeabi-v7a.apk)，33,392,204 字节，SHA-256 `9116a489a1981d652c81ff0093d9fcc16532e9851425e147000cfa8fcca6a002`。
+- [SHA256SUMS.txt](https://github.com/maxzrb/PiliExo/releases/download/v27.1.2.1/SHA256SUMS.txt) · [镜像](https://modelscope.cn/datasets/AerithDream/PiliExo/resolve/master/releases/v27.1.2.1/SHA256SUMS.txt)，SHA-256 `602940990a4c6a18fededa110fdbf9879d8e39beecbbe4a2d619576f60e87c77`。
+
 - 2026-12-31 19:50（北京时间）[v26.12.31.1](https://github.com/maxzrb/PiliExo/releases/tag/v26.12.31.1) 已发布为 GitHub Latest，Release ID 为 505294850。[ModelScope 镜像](https://modelscope.cn/datasets/AerithDream/PiliExo/tree/master/releases/v26.12.31.1) 修订为 `bfaabe43d4ce94fc568b4cd06ce91369f0f53b28`。应用 26.12.31+1，Android versionCode 65。标签对象 `9e12400cc700681c225b1703551e98f329121771`，标签源码与两个 APK 的 AOT 均为 `3fe607dcfd44cefa78f29a7f0bedd9e2b5ac1348`。
 - 发布 17 个独立上游适配主项，含 P13、N01 两项部分适配。另有推荐页头像首帧裁剪、离线进度保护及静音后台播放提示。荣耀测试机上静音直接回桌面仍可能冻结，亮屏画中画或保持一格音量的短时对照均可连续播放。
 - 荣耀 MEP-AN00（API 37）已从候选包覆盖安装 arm64 正式包。设备端 APK 哈希与本地一致，首次安装时间不变。系统记录两次冷启动（289 和 258 毫秒），未见插件注册异常。手机在截取首页前切出，正式包未复核首页交互。首页操作、离线续播和后台播放沿用候选包 `7527b039ae12102445a5ab845827e3743c6a2252-wifi-test-4673caf72e30` 的记录。两次构建的应用源码、依赖、ARM64 DEX 和 10 个原生库一致，版本与内嵌发布说明不同。ARMv7 未上机。
